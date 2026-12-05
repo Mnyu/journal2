@@ -20,7 +20,7 @@ export const DataTablePagination = ({
   const start = totalRecords === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, totalRecords);
   return (
-    <div className='flex items-center justify-between'>
+    <div className='flex items-center justify-between px-1 pb-1'>
       <div className='text-muted-foreground text-sm'>
         Showing {start} - {end} of {totalRecords}
       </div>

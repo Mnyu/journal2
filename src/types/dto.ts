@@ -129,4 +129,44 @@ export type APIKeyDTO = {
   lastUsed: string;
 };
 
+export type AlertDTO = {
+  id: string;
+  symbol: string;
+  instrumentToken: number | null;
+  triggerPrice: number;
+  buyPrice: number;
+  stopLoss: number;
+  status: string;
+  triggeredAt: string | null;
+  triggerType: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateAlertDTO = {
+  symbol: string;
+  triggerPrice: number;
+  buyPrice: number;
+  stopLoss: number;
+};
+
+export type UpdateAlertDTO = {
+  symbol?: string;
+  triggerPrice?: number;
+  buyPrice?: number;
+  stopLoss?: number;
+};
+
+export type AlertStatsDTO = {
+  activeAlerts: number;
+  triggeredToday: number;
+  lastTriggered: string | null;
+  webhookSuccess: boolean;
+};
+
+export type KiteConfigDTO = {
+  connected: boolean;
+  subscribedCount: number;
+};
+
 // ***************** SPECIFIC - END ************************

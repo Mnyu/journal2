@@ -1,4 +1,4 @@
-import { BarChartIcon, LayoutDashboard, SettingsIcon, ChartCandlestick } from 'lucide-react';
+import { BarChartIcon, Bell, LayoutDashboard, SettingsIcon, ChartCandlestick } from 'lucide-react';
 
 export const appSidebar = {
   mainMenuItems: [
@@ -16,6 +16,11 @@ export const appSidebar = {
       title: 'Analytics',
       url: '/analytics',
       icon: BarChartIcon,
+    },
+    {
+      title: 'Alerts',
+      url: '/alerts',
+      icon: Bell,
     },
     // {
     //   title: 'Projects',

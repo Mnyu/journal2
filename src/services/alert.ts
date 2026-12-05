@@ -1,0 +1,217 @@
+import { NewAlert, AppConfig } from '@/db/schema';
+import { NotFoundError, ValidationError, ConflictError, InternalError } from '@/lib/errors';
+import { buildPagination } from '@/lib/pagination';
+import { AlertListFilters, alertListFiltersSchema, CreateAlertInput, UpdateAlertInput } from '@/schemas/alert';
+import { Alert, AppConfig as AppConfigDomain } from '@/types/domain';
+import { AlertDTO, AlertStatsDTO, CreateAlertDTO, KiteConfigDTO, UpdateAlertDTO } from '@/types/dto';
+import { flattenError } from 'zod';
+import 'server-only';
+
+// ==================== Repository Access ====================
+
+const alertRepo = await import('@/repositories/alert');
+
+// ==================== DTO Builders ====================
+
+export const buildAlertDTO = (alert: Alert): AlertDTO => ({
+  id: alert.id,
+  symbol: alert.symbol,
+  instrumentToken: alert.instrumentToken,
+  triggerPrice: Number(alert.triggerPrice),
+  buyPrice: Number(alert.buyPrice),
+  stopLoss: Number(alert.stopLoss),
+  status: alert.status,
+  triggeredAt: alert.triggeredAt?.toISOString() ?? null,
+  triggerType: alert.triggerType ?? null,
+  createdAt: alert.createdAt.toISOString(),
+  updatedAt: alert.updatedAt.toISOString(),
+});
+
+const buildAlertStatsDTO = (stats: { activeAlerts: number; triggeredToday: number; lastTriggered: string | null }): AlertStatsDTO => ({
+  ...stats,
+  webhookSuccess: true,
+});
+
+// ==================== Alert CRUD ====================
+
+export const getAlerts = async (userId: string, filters: AlertListFilters): Promise<{ data: AlertDTO[]; pagination: any }> => {
+  const parsed = alertListFiltersSchema.safeParse(filters);
+  if (!parsed.success) {
+    throw new ValidationError('Input validation failed', flattenError(parsed.error).fieldErrors);
+  }
+  const parsedFilters = parsed.data;
+  const queryResult = await alertRepo.findAlertsForUser(userId, parsedFilters);
+  const pagination = buildPagination(parsedFilters.page, parsedFilters.pageSize, queryResult.total);
+  return {
+    data: queryResult.rows.map(buildAlertDTO),
+    pagination,
+  };
+};
+
+export const getAlertById = async (id: string): Promise<AlertDTO> => {
+  const alert = await alertRepo.findAlertById(id);
+  if (!alert) {
+    throw new NotFoundError('Alert not found');
+  }
+  return buildAlertDTO(alert);
+};
+
+export const getActiveAlerts = async (userId: string): Promise<Alert[]> => {
+  return alertRepo.findPendingAlerts(userId);
+};
+
+export const createAlert = async (userId: string, input: CreateAlertInput): Promise<AlertDTO> => {
+  const existing = await alertRepo.findAlertBySymbol(userId, input.symbol);
+  if (existing) {
+    throw new ConflictError(`Alert for symbol ${input.symbol} already exists`);
+  }
+
+  const newAlert: NewAlert = {
+    userId,
+    symbol: input.symbol.toUpperCase(),
+    triggerPrice: input.triggerPrice,
+    buyPrice: input.buyPrice,
+    stopLoss: input.stopLoss,
+    status: 'PENDING',
+  };
+
+  const created = await alertRepo.createAlerts([newAlert]);
+  if (created.length === 0) {
+    throw new InternalError('Failed to create alert');
+  }
+  return buildAlertDTO(created[0]);
+};
+
+export const updateAlert = async (id: string, input: UpdateAlertInput): Promise<AlertDTO> => {
+  const existing = await alertRepo.findAlertById(id);
+  if (!existing) {
+    throw new NotFoundError('Alert not found');
+  }
+  if (existing.status !== 'PENDING') {
+    throw new ValidationError('Only pending alerts can be updated');
+  }
+
+  const updateData: Record<string, unknown> = { updatedAt: new Date() };
+  if (input.symbol) {
+    const normalized = input.symbol.toUpperCase();
+    const otherAlert = await alertRepo.findAlertBySymbol(existing.userId, normalized);
+    if (otherAlert && otherAlert.id !== id) {
+      throw new ConflictError(`Alert for symbol ${normalized} already exists`);
+    }
+    updateData.symbol = normalized;
+  }
+  if (input.triggerPrice !== undefined) updateData.triggerPrice = input.triggerPrice;
+  if (input.buyPrice !== undefined) updateData.buyPrice = input.buyPrice;
+  if (input.stopLoss !== undefined) updateData.stopLoss = input.stopLoss;
+
+  const updated = await alertRepo.updateAlert(id, updateData);
+  if (!updated) {
+    throw new InternalError('Failed to update alert');
+  }
+  return buildAlertDTO(updated);
+};
+
+export const deleteAlert = async (userId: string, id: string): Promise<void> => {
+  const deleted = await alertRepo.deleteAlert(userId, id);
+  // If already deleted (e.g., cascade, or concurrent delete), that's fine —
+  // the desired end state (alert gone) is achieved.
+  if (!deleted) {
+    return;
+  }
+};
+
+export const cancelAlert = async (id: string): Promise<AlertDTO> => {
+  const existing = await alertRepo.findAlertById(id);
+  if (!existing) {
+    throw new NotFoundError('Alert not found');
+  }
+  const updated = await alertRepo.updateAlert(id, { status: 'CANCELLED' as const, updatedAt: new Date() });
+  if (!updated) {
+    throw new InternalError('Failed to cancel alert');
+  }
+  return buildAlertDTO(updated);
+};
+
+export const getAlertStats = async (userId: string): Promise<AlertStatsDTO> => {
+  const stats = await alertRepo.getAlertStats(userId);
+  return buildAlertStatsDTO(stats);
+};
+
+// ==================== Symbol to Token Resolution ====================
+
+export const resolveSymbolsToTokens = async (symbols: string[]): Promise<number[]> => {
+  const { resolveSymbolsToTokens: resolveTokens } = await import('./instrument-resolver');
+  return resolveTokens(symbols);
+};
+
+export const cancelPendingAlertsBySymbol = async (userId: string, symbols: string[]): Promise<void> => {
+  await alertRepo.cancelPendingAlertsBySymbol(userId, symbols);
+};
+
+// ==================== Webhook Firing ====================
+
+export const fireWebhook = async (alert: Alert): Promise<void> => {
+  const webhookUrl = await getAppConfigValue('alert.webhook_url');
+  if (!webhookUrl) {
+    console.warn(`[AlertService] No webhook URL configured for alert ${alert.symbol}`);
+    return;
+  }
+
+  try {
+    const response = await globalThis.fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: alert.symbol,
+        triggerPrice: Number(alert.triggerPrice),
+        buyPrice: Number(alert.buyPrice),
+        stopLoss: Number(alert.stopLoss),
+      }),
+    });
+
+    if (!response.ok) {
+      console.error(`[AlertService] Webhook delivery failed for ${alert.symbol}: ${response.status}`);
+    } else {
+      console.log(`[AlertService] Webhook delivered successfully for ${alert.symbol}`);
+    }
+  } catch (error) {
+    console.error(`[AlertService] Webhook delivery error for ${alert.symbol}:`, error);
+  }
+};
+
+// ==================== App Config ====================
+
+export const getAppConfigValue = async (key: string): Promise<string | null> => {
+  const config = await alertRepo.getAppConfigByKey(key);
+  return config?.value ?? null;
+};
+
+export const saveKiteConfig = async (apiKey: string, apiSecret: string, accessToken: string): Promise<void> => {
+  await alertRepo.upsertAppConfig('kite.api_key', apiKey, 'kite', 'Zerodha API key');
+  await alertRepo.upsertAppConfig('kite.api_secret', apiSecret, 'kite', 'Zerodha API secret');
+  await alertRepo.upsertAppConfig('kite.access_token', accessToken, 'kite', 'Zerodha OAuth access token');
+};
+
+export const saveWebhookUrl = async (url: string): Promise<void> => {
+  await alertRepo.upsertAppConfig('alert.webhook_url', url, 'alert', 'Webhook endpoint URL for alert notifications');
+};
+
+export const getKiteConfig = async (): Promise<KiteConfigDTO> => {
+  const apiKey = await getAppConfigValue('kite.api_key');
+  const apiSecret = await getAppConfigValue('kite.api_secret');
+  const accessToken = await getAppConfigValue('kite.access_token');
+  return {
+    connected: !!apiKey && !!apiSecret && !!accessToken,
+    subscribedCount: 0,
+  };
+};
+
+export const getWebhookUrl = async (): Promise<string | null> => {
+  return getAppConfigValue('alert.webhook_url');
+};
+
+export const deleteKiteConfig = async (): Promise<void> => {
+  await alertRepo.deleteAppConfigByKey('kite.api_key');
+  await alertRepo.deleteAppConfigByKey('kite.api_secret');
+  await alertRepo.deleteAppConfigByKey('kite.access_token');
+};

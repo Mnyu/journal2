@@ -27,6 +27,29 @@ export type Trajectory = {
   edge: number;
 };
 
+export type Alert = {
+  id: string;
+  userId: string;
+  symbol: string;
+  instrumentToken: number | null;
+  triggerPrice: number;
+  buyPrice: number;
+  stopLoss: number;
+  status: string;
+  triggeredAt: Date | null;
+  triggerType: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type AppConfig = {
+  key: string;
+  value: string;
+  category: string;
+  description: string | null;
+  updatedAt: Date;
+};
+
 export interface AuthenticatedAPIUser {
   userId: string;
   apiKeyId: string;

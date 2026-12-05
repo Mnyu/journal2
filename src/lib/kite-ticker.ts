@@ -1,0 +1,176 @@
+import 'server-only';
+
+import { KiteTicker } from 'kiteconnect';
+import * as alertRepo from '@/repositories/alert';
+
+// ==================== Singleton Kite Ticker ====================
+
+let tickerInstance: any = null;
+let connected = false;
+let subscribedTokens: Set<number> = new Set();
+let lastTickTime: Date | null = null;
+let webhookDeliveryFailures = 0;
+
+// ==================== Event Handlers ====================
+
+const onTicks = async (ticks: { instrument_token: number; last_price: number }[]) => {
+  lastTickTime = new Date();
+
+  for (const tick of ticks) {
+    const pendingAlerts = await alertRepo.findPendingAlertsByToken(tick.instrument_token);
+    for (const alert of pendingAlerts) {
+      const triggerPrice = Number(alert.triggerPrice);
+      if (tick.last_price >= triggerPrice) {
+        await fireAlert(alert);
+      }
+    }
+  }
+};
+
+const fireAlert = async (alert: { id: string; symbol: string; triggerPrice: string | number; buyPrice: string | number; stopLoss: string | number }): Promise<void> => {
+  try {
+    await alertRepo.updateAlert(alert.id, {
+      status: 'TRIGGERED',
+      triggeredAt: new Date(),
+      triggerType: 'AUTOMATIC',
+    });
+
+    const config = await alertRepo.getAppConfigByKey('alert.webhook_url');
+    const webhookUrl = config?.value;
+    if (webhookUrl) {
+      const response = await globalThis.fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          symbol: alert.symbol,
+          triggerPrice: Number(alert.triggerPrice),
+          buyPrice: Number(alert.buyPrice),
+          stopLoss: Number(alert.stopLoss),
+        }),
+      });
+
+      if (!response.ok) {
+        webhookDeliveryFailures++;
+        console.error(`[KiteTicker] Webhook delivery failed for ${alert.symbol}: ${response.status}`);
+      } else {
+        webhookDeliveryFailures = 0;
+      }
+    } else {
+      console.warn(`[KiteTicker] No webhook URL configured for alert ${alert.symbol}`);
+    }
+  } catch (error) {
+    console.error(`[KiteTicker] Error firing alert for ${alert.symbol}:`, error);
+  }
+};
+
+const subscribe = async () => {
+  connected = true;
+  console.log('[KiteTicker] WebSocket connected');
+
+  const { requireSession } = await import('@/lib/auth-session');
+  const session = await requireSession();
+  const pendingAlerts = await alertRepo.findPendingAlerts(session.user.id);
+  const tokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
+  if (tokens.length > 0) {
+    tickerInstance?.subscribe(tokens);
+    tickerInstance?.setMode(tickerInstance.modeQuote, tokens);
+    subscribedTokens = new Set(tokens);
+  }
+};
+
+const onDisconnect = (error: Error) => {
+  connected = false;
+  console.log('[KiteTicker] WebSocket disconnected:', error.message);
+};
+
+const onError = (error: Error) => {
+  console.error('[KiteTicker] WebSocket error:', error.message);
+};
+
+const onClose = (reason: string) => {
+  connected = false;
+  console.log('[KiteTicker] WebSocket closed:', reason);
+};
+
+const onReconnect = (reconnectCount: number, reconnectInterval: number) => {
+  console.log(`[KiteTicker] Reconnecting: attempt ${reconnectCount}, interval ${reconnectInterval}s`);
+};
+
+const onNoReconnect = () => {
+  connected = false;
+  console.error('[KiteTicker] Max reconnection attempts reached');
+};
+
+// ==================== Public API ====================
+
+export const getTicker = async (): Promise<any> => {
+  if (!tickerInstance) {
+    const { getAppConfigValue } = await import('@/services/alert');
+    const apiKey = await getAppConfigValue('kite.api_key');
+    const accessToken = await getAppConfigValue('kite.access_token');
+
+    if (!apiKey || !accessToken) {
+      throw new Error('Kite API key or access token not configured');
+    }
+
+    tickerInstance = new (KiteTicker as any)({
+      api_key: apiKey,
+      access_token: accessToken,
+      reconnect: true,
+      max_retry: 100,
+      max_delay: 60,
+    });
+
+    tickerInstance.on('ticks', onTicks);
+    tickerInstance.on('connect', subscribe);
+    tickerInstance.on('disconnect', onDisconnect);
+    tickerInstance.on('error', onError);
+    tickerInstance.on('close', onClose);
+    tickerInstance.on('reconnect', onReconnect);
+    tickerInstance.on('noreconnect', onNoReconnect);
+  }
+
+  if (!connected) {
+    tickerInstance.connect();
+  }
+
+  return tickerInstance;
+};
+
+export const subscribeToTokens = async (tokens: number[]): Promise<void> => {
+  const ticker = await getTicker();
+  const newTokens = tokens.filter((t) => !subscribedTokens.has(t));
+  if (newTokens.length > 0) {
+    ticker.subscribe(newTokens);
+    ticker.setMode(ticker.modeQuote, newTokens);
+    for (const t of newTokens) subscribedTokens.add(t);
+  }
+};
+
+export const unsubscribeFromTokens = async (tokens: number[]): Promise<void> => {
+  if (tickerInstance) {
+    tickerInstance.unsubscribe(tokens);
+    for (const t of tokens) subscribedTokens.delete(t);
+  }
+};
+
+export const getSubscribedTokens = (): number[] => {
+  return Array.from(subscribedTokens);
+};
+
+export const getKiteStatus = () => ({
+  connected,
+  subscribedCount: subscribedTokens.size,
+  maxSubscriptions: 20,
+  lastTickTime: lastTickTime?.toISOString() ?? null,
+  webhookDeliveryFailures,
+});
+
+export const disconnect = () => {
+  if (tickerInstance) {
+    tickerInstance.disconnect();
+    connected = false;
+  }
+};
+
+export const isTickerConnected = () => connected;

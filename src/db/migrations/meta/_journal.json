@@ -8,6 +8,13 @@
       "when": 1788701898985,
       "tag": "0000_married_silver_fox",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796399993209,
+      "tag": "0001_furry_juggernaut",
+      "breakpoints": true
     }
   ]
 }
