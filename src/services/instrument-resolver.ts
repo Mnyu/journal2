@@ -23,7 +23,7 @@ export const resolveSymbolsToTokens = async (symbols: string[]): Promise<number[
 };
 
 const refreshInstrumentCache = async (currentTime: Date) => {
-  const { getAppConfigValue } = await import('@/services/alert');
+  const { getAppConfigValue } = await import('@/services/app-config');
   const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
 
   if (!apiKey) {

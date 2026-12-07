@@ -1,7 +1,7 @@
 import { db } from '@/db/client';
-import { alerts, appConfig, NewAlert } from '@/db/schema';
+import { alerts, NewAlert } from '@/db/schema';
 import { AlertListFilters } from '@/schemas/alert';
-import { Alert, AppConfig } from '@/types/domain';
+import { Alert } from '@/types/domain';
 import { and, asc, desc, eq, ilike, sql } from 'drizzle-orm';
 import { requireSession } from '@/lib/auth-session';
 
@@ -138,26 +138,6 @@ export const getAlertStats = async (userId: string) => {
     triggeredToday: Number(triggeredTodayCount[0]?.count ?? 0),
     lastTriggered: lastTriggered[0]?.triggeredAt?.toISOString() ?? null,
   };
-};
-
-export const getAppConfigByKey = async (key: string): Promise<AppConfig | null> => {
-  const result = await db.select().from(appConfig).where(eq(appConfig.key, key)).limit(1);
-  return (result[0] ?? null) as AppConfig | null;
-};
-
-export const upsertAppConfig = async (key: string, value: string, category: string, description?: string): Promise<void> => {
-  await db
-    .insert(appConfig)
-    .values({ key, value, category, description: description ?? null })
-    .onConflictDoUpdate({ target: appConfig.key, set: { value, updatedAt: new Date() } });
-};
-
-export const deleteAppConfigByKey = async (key: string): Promise<void> => {
-  await db.delete(appConfig).where(eq(appConfig.key, key));
-};
-
-export const getAllAppConfig = async (): Promise<AppConfig[]> => {
-  return db.select().from(appConfig).orderBy(asc(appConfig.key));
 };
 
 export type AlertWithDetails = NonNullable<Awaited<ReturnType<typeof findAlertById>>>;

@@ -6,14 +6,6 @@ import { Alert, AppConfig as AppConfigDomain } from '@/types/domain';
 import { AlertDTO, AlertStatsDTO, CreateAlertDTO, KiteConfigDTO, UpdateAlertDTO } from '@/types/dto';
 import { flattenError } from 'zod';
 import 'server-only';
-import {
-  CONFIG_KEY_ACCESS_TOKEN,
-  CONFIG_KEY_API_KEY,
-  CONFIG_KEY_API_SECRET,
-  CONFIG_KEY_WEBHOOK_URL,
-  ALERT_CATEGORY,
-  KITE_CATEGORY,
-} from '@/constants/config-keys';
 
 // ==================== Repository Access ====================
 
@@ -159,7 +151,11 @@ export const cancelPendingAlertsBySymbol = async (userId: string, symbols: strin
 // ==================== Webhook Firing ====================
 
 export const fireWebhook = async (alert: Alert): Promise<void> => {
-  const webhookUrl = await getAppConfigValue(CONFIG_KEY_WEBHOOK_URL);
+  const { getAppConfigValue } = await import('@/services/app-config');
+  const { CONFIG_KEY_WEBHOOK_URL } = await import('@/constants/config-keys');
+  const { getAppConfigByKey } = await import('@/repositories/app-config');
+  const config = await getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
+  const webhookUrl = config?.value ?? null;
   if (!webhookUrl) {
     console.warn(`[AlertService] No webhook URL configured for alert ${alert.symbol}`);
     return;
@@ -190,21 +186,18 @@ export const fireWebhook = async (alert: Alert): Promise<void> => {
 // ==================== App Config ====================
 
 export const getAppConfigValue = async (key: string): Promise<string | null> => {
-  const config = await alertRepo.getAppConfigByKey(key);
-  return config?.value ?? null;
+  const { getAppConfigValue: getAppConfig } = await import('@/services/app-config');
+  return getAppConfig(key);
 };
 
 export const saveKiteConfig = async (apiKey: string, apiSecret: string, accessToken: string): Promise<void> => {
-  await alertRepo.upsertAppConfig(CONFIG_KEY_API_KEY, apiKey, KITE_CATEGORY, 'Zerodha API key');
-  await alertRepo.upsertAppConfig(CONFIG_KEY_API_SECRET, apiSecret, KITE_CATEGORY, 'Zerodha API secret');
-  await alertRepo.upsertAppConfig(CONFIG_KEY_ACCESS_TOKEN, accessToken, KITE_CATEGORY, 'Zerodha OAuth access token');
-};
-
-export const saveWebhookUrl = async (url: string): Promise<void> => {
-  await alertRepo.upsertAppConfig(CONFIG_KEY_WEBHOOK_URL, url, ALERT_CATEGORY, 'Webhook endpoint URL for alert notifications');
+  const { saveKiteConfig: saveKite } = await import('@/services/app-config');
+  await saveKite(apiKey, apiSecret, accessToken);
 };
 
 export const getKiteConfig = async (): Promise<KiteConfigDTO> => {
+  const { getKiteConfig: getKite } = await import('@/services/app-config');
+  const { CONFIG_KEY_API_KEY, CONFIG_KEY_API_SECRET, CONFIG_KEY_ACCESS_TOKEN } = await import('@/constants/config-keys');
   const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
   const apiSecret = await getAppConfigValue(CONFIG_KEY_API_SECRET);
   const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
@@ -215,11 +208,11 @@ export const getKiteConfig = async (): Promise<KiteConfigDTO> => {
 };
 
 export const getWebhookUrl = async (): Promise<string | null> => {
-  return getAppConfigValue(CONFIG_KEY_WEBHOOK_URL);
+  const { getWebhookUrl: getWebhook } = await import('@/services/app-config');
+  return getWebhook();
 };
 
 export const deleteKiteConfig = async (): Promise<void> => {
-  await alertRepo.deleteAppConfigByKey(CONFIG_KEY_API_KEY);
-  await alertRepo.deleteAppConfigByKey(CONFIG_KEY_API_SECRET);
-  await alertRepo.deleteAppConfigByKey(CONFIG_KEY_ACCESS_TOKEN);
+  const { deleteKiteConfig: deleteKite } = await import('@/services/app-config');
+  await deleteKite();
 };

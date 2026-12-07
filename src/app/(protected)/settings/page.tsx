@@ -1,5 +1,6 @@
 import APIKeys from '@/components/settings/settings-apikeys';
 import GeneralSettings from '@/components/settings/settings-general';
+import ConfigSettings from '@/components/settings/settings-config';
 import SettingsHeader from '@/components/settings/settings-header';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -10,10 +11,14 @@ const Settings = () => {
       <Tabs defaultValue='apiKeys'>
         <TabsList variant='line'>
           <TabsTrigger value='general'>General</TabsTrigger>
+          <TabsTrigger value='config'>Config</TabsTrigger>
           <TabsTrigger value='apiKeys'>API Keys</TabsTrigger>
         </TabsList>
         <TabsContent value='general'>
           <GeneralSettings />
+        </TabsContent>
+        <TabsContent value='config'>
+          <ConfigSettings />
         </TabsContent>
         <TabsContent value='apiKeys'>
           <APIKeys />
