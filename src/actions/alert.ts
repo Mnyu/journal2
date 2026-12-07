@@ -65,7 +65,7 @@ export const syncSubscriptions = async (): Promise<
     const session = await requireSession();
 
     const pendingAlerts = await alertService.getActiveAlerts(session.user.id);
-    const tokens = await alertService.resolveSymbolsToTokens(pendingAlerts.map((a) => a.symbol));
+    const tokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
 
     const { getSubscribedTokens, subscribeToTokens, unsubscribeFromTokens } = await import('@/lib/kite-ticker');
     const currentTokens = getSubscribedTokens();

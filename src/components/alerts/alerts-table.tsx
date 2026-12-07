@@ -268,6 +268,18 @@ const AlertsTable = ({ data }: AlertsTableProps) => {
       ),
     },
     {
+      accessorKey: 'instrumentToken',
+      header: 'Instrument Token',
+      cell: ({ row }) =>
+        row.original.instrumentToken ? (
+          <code className='text-xs bg-muted px-1.5 py-0.5 rounded'>
+            {row.original.instrumentToken}
+          </code>
+        ) : (
+          <span className='text-xs text-muted-foreground'>—</span>
+        ),
+    },
+    {
       accessorKey: 'triggerPrice',
       header: 'Trigger',
       cell: ({ row }) => (

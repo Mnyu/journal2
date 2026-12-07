@@ -91,6 +91,19 @@ export const updateAlert = async (id: string, updates: Record<string, unknown>):
   return (result[0] ?? null) as Alert | null;
 };
 
+export const updateAlertInstrumentToken = async (
+  userId: string,
+  alertId: string,
+  instrumentToken: number,
+): Promise<Alert | null> => {
+  const result = await db
+    .update(alerts)
+    .set({ instrumentToken, updatedAt: new Date() })
+    .where(and(eq(alerts.id, alertId), eq(alerts.userId, userId)))
+    .returning();
+  return (result[0] ?? null) as Alert | null;
+};
+
 export const deleteAlert = async (userId: string, id: string): Promise<boolean> => {
   const result = await db
     .delete(alerts)

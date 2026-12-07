@@ -8,12 +8,9 @@ export async function POST(request: NextRequest) {
   try {
     const session = await requireSession();
 
-    // Get all pending alerts for this user
+    // Get all pending alerts for this user (tokens are persisted in DB)
     const pendingAlerts = await alertService.getActiveAlerts(session.user.id);
-
-    // Resolve symbols to instrument tokens
-    const { resolveSymbolsToTokens } = await import('@/services/instrument-resolver');
-    const tokens = await resolveSymbolsToTokens(pendingAlerts.map((a) => a.symbol));
+    const tokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
 
     // Get currently subscribed tokens
     const currentTokens = kiteTicker.getSubscribedTokens();

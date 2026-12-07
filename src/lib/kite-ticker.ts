@@ -72,11 +72,35 @@ const subscribe = async () => {
   const { requireSession } = await import('@/lib/auth-session');
   const session = await requireSession();
   const pendingAlerts = await alertRepo.findPendingAlerts(session.user.id);
-  const tokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
-  if (tokens.length > 0) {
-    tickerInstance?.subscribe(tokens);
-    tickerInstance?.setMode(tickerInstance.modeQuote, tokens);
-    subscribedTokens = new Set(tokens);
+
+  // Tokens persisted in DB at alert creation time
+  const dbTokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
+
+  // Resolve missing/failed tokens via API (old alerts or API down during creation)
+  const missingAlerts = pendingAlerts.filter((a) => a.instrumentToken === null);
+  let runtimeTokens: number[] = [];
+  if (missingAlerts.length > 0) {
+    const { resolveSymbolsToTokens } = await import('@/services/instrument-resolver');
+    runtimeTokens = await resolveSymbolsToTokens(missingAlerts.map((a) => a.symbol));
+
+    // Persist resolved tokens back to DB so next reconnect uses them
+    const { updateAlertInstrumentToken } = await import('@/repositories/alert');
+    for (let i = 0; i < missingAlerts.length; i++) {
+      const alert = missingAlerts[i];
+      const token = runtimeTokens[i];
+      if (token) {
+        await updateAlertInstrumentToken(session.user.id, alert.id, token);
+      }
+    }
+  }
+
+  const allTokens = [...dbTokens, ...runtimeTokens];
+  if (allTokens.length > 0) {
+    tickerInstance?.subscribe(allTokens);
+    tickerInstance?.setMode(tickerInstance.modeQuote, allTokens);
+    subscribedTokens = new Set(allTokens);
+  } else {
+    console.warn('[KiteTicker] No tokens to subscribe — instrument API may be unavailable');
   }
 };
 

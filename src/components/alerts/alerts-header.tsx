@@ -29,8 +29,24 @@ const AlertsHeader = () => {
     }
   }, []);
 
-  const handleReconnect = useCallback(() => {
-    toast.info('Reconnecting to Kite WebSocket...');
+  const handleReconnect = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const response = await fetch('/api/v1/alerts/reconnect', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to reconnect');
+      }
+      toast.success('Reconnection initiated');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to reconnect';
+      toast.error(message);
+    } finally {
+      setSyncing(false);
+    }
   }, []);
 
   return (

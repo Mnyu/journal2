@@ -14,12 +14,20 @@ export const resolveSymbolsToTokens = async (symbols: string[]): Promise<number[
 
   const missingSymbols = symbols.filter((s) => !tokenCache.has(s));
   if (missingSymbols.length > 0) {
+    console.log(`[InstrumentResolver] Missing ${missingSymbols.length} symbol(s) in cache: ${missingSymbols.join(', ')}`);
     await lookupMissingSymbols(missingSymbols);
   }
 
-  return symbols
+  const resolved = symbols
     .map((s) => tokenCache.get(s))
     .filter((t): t is number => t !== undefined);
+
+  const notFound = symbols.filter((s) => !resolved.includes(tokenCache.get(s) as number));
+  if (notFound.length > 0) {
+    console.warn(`[InstrumentResolver] Could not resolve tokens for: ${notFound.join(', ')}`);
+  }
+
+  return resolved;
 };
 
 const refreshInstrumentCache = async (currentTime: Date) => {
@@ -34,8 +42,11 @@ const refreshInstrumentCache = async (currentTime: Date) => {
   const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
 
   try {
-    const response = await fetch('https://api.kite.trade/instruments', {
-      headers: { 'X-Kite-Token': accessToken || '' },
+    // Kite docs: GET /instruments returns CSV, not JSON
+    // Columns: instrument_token, exchange_token, tradingsymbol, name, last_price, expiry, strike, tick_size, lot_size, instrument_type, segment, exchange
+    // Filter by NSE equity segment only (equity stocks, no F&O)
+    const response = await fetch('https://api.kite.trade/instruments?exchange=NSE', {
+      headers: { 'X-Kite-Token': accessToken || '', 'X-Kite-Version': '3' },
     });
 
     if (!response.ok) {
@@ -43,19 +54,25 @@ const refreshInstrumentCache = async (currentTime: Date) => {
       return;
     }
 
-    const instruments = (await response.json()) as {
-      exchange_token: string;
-      trading_symbol: string;
-    }[];
+    const csvText = await response.text();
 
-    for (const inst of instruments) {
-      if (inst.exchange_token && inst.trading_symbol) {
-        tokenCache.set(inst.trading_symbol.toUpperCase(), parseInt(inst.exchange_token, 10));
+    // Parse CSV: skip header row, extract tradingsymbol → instrument_token
+    const lines = csvText.trim().split('\n');
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',');
+      // index 0 = instrument_token, index 2 = tradingsymbol
+      const instrumentToken = cols[0]?.trim();
+      const tradingSymbol = cols[2]?.trim();
+      const segment = cols[11]?.trim(); // segment column (NSE, NFO, etc.)
+
+      // Only cache NSE equity instruments (skip F&O, BSE, commodities)
+      if (instrumentToken && tradingSymbol && segment === 'NSE') {
+        tokenCache.set(tradingSymbol.toUpperCase(), parseInt(instrumentToken, 10));
       }
     }
 
     cacheExpiry = new Date(currentTime.getTime() + 30 * 60 * 1000);
-    console.log(`[InstrumentResolver] Cached ${tokenCache.size} instruments`);
+    console.log(`[InstrumentResolver] Cached ${tokenCache.size} NSE instruments`);
   } catch (error) {
     console.error('[InstrumentResolver] Failed to refresh instrument cache:', error);
   }
@@ -76,6 +93,7 @@ const lookupMissingSymbols = async (symbols: string[]) => {
       headers: {
         'X-Kite-Token': accessToken,
         'Content-Type': 'application/json',
+        'X-Kite-Version': '3',
       },
       body: JSON.stringify({ q: symbols.join(' ') }),
     });
@@ -85,10 +103,24 @@ const lookupMissingSymbols = async (symbols: string[]) => {
       return;
     }
 
-    const results = (await response.json()) as { exchange_token: string; trading_symbol: string }[];
+    const data = await response.json();
+    const results = data?.data?.instruments || [];
+    console.log(`[InstrumentResolver] Search returned ${results.length} result(s) for: ${symbols.join(', ')}`);
+
     for (const result of results) {
-      if (result.exchange_token && result.trading_symbol) {
-        tokenCache.set(result.trading_symbol.toUpperCase(), parseInt(result.exchange_token, 10));
+      const instrumentToken = result?.instrument_token;
+      const tradingSymbol = result?.tradingsymbol;
+      const segment = result?.segment;
+
+      if (instrumentToken && tradingSymbol) {
+        const normalizedSymbol = tradingSymbol.toUpperCase();
+        // Check if this result matches any of our requested symbols
+        const matches = symbols.some(
+          (s) => normalizedSymbol.startsWith(s.toUpperCase()) || s.toUpperCase().startsWith(normalizedSymbol.split('*')[0]),
+        );
+        if (matches) {
+          tokenCache.set(normalizedSymbol, parseInt(instrumentToken, 10));
+        }
       }
     }
   } catch (error) {

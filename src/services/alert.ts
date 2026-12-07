@@ -66,6 +66,10 @@ export const createAlert = async (userId: string, input: CreateAlertInput): Prom
     throw new ConflictError(`Alert for symbol ${input.symbol} already exists`);
   }
 
+  // Resolve symbol to instrument token at creation time
+  const tokens = await resolveSymbolsToTokens([input.symbol.toUpperCase()]);
+  const instrumentToken = tokens[0] ?? null;
+
   const newAlert: NewAlert = {
     userId,
     symbol: input.symbol.toUpperCase(),
@@ -73,6 +77,7 @@ export const createAlert = async (userId: string, input: CreateAlertInput): Prom
     buyPrice: input.buyPrice,
     stopLoss: input.stopLoss,
     status: 'PENDING',
+    instrumentToken,
   };
 
   const created = await alertRepo.createAlerts([newAlert]);
