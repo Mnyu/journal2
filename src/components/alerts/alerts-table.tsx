@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/table/data-table';
 import { AlertDTO } from '@/types/dto';
-import { Pencil, Trash2, Loader2, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Field, FieldLabel, FieldError } from '@/components/ui/field';
@@ -16,8 +16,15 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { CreateAlertInput, UpdateAlertInput } from '@/schemas/alert';
 
+// ==================== Imperative handle for CRUD components ====================
+
+interface AlertsTableHandle {
+  refresh: () => void;
+}
+
 interface AlertsTableProps {
   data: { data: AlertDTO[]; pagination: any };
+  ref?: React.Ref<AlertsTableHandle>;
 }
 
 const AlertStatusBadge = ({ status }: { status: string }) => {
@@ -62,14 +69,14 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh, setTableData }
 
         const updated: AlertDTO = await response.json();
 
-        // Update the specific row in tableData
+        // Optimistically update the row
         setTableData((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
         );
 
         toast.success(`Alert for ${data.symbol || alert.symbol} updated`);
 
-        // Keep dialog open until refresh completes
+        // Full refresh to ensure consistency
         await onRefresh();
         onCloseAfterRefresh();
       } catch (error) {
@@ -138,27 +145,18 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, se
   const handleDelete = useCallback(async () => {
     setDeleting(true);
     try {
-      // Skip API call for temp alerts (client-side only, never persisted)
-      if (alertId.startsWith('temp-')) {
-        setTableData((prev) => prev.filter((item) => item.id !== alertId));
-        toast.success(`Alert for ${symbol} deleted`);
-        await onRefresh();
-        onCloseAfterRefresh();
-        return;
-      }
-
       const response = await fetch(`/api/v1/alerts/${alertId}`, { method: 'DELETE', credentials: 'include' });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error);
       }
 
-      // Remove the row from tableData after successful delete
+      // Optimistically remove the row
       setTableData((prev) => prev.filter((item) => item.id !== alertId));
 
       toast.success(`Alert for ${symbol} deleted`);
 
-      // Keep dialog open until refresh completes
+      // Full refresh to ensure consistency
       await onRefresh();
       onCloseAfterRefresh();
     } catch (error) {
@@ -186,12 +184,11 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, se
   );
 };
 
-const AlertsTable = ({ data }: AlertsTableProps) => {
+const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data }, ref) => {
   const [editingAlert, setEditingAlert] = useState<AlertDTO | null>(null);
   const [deletingAlert, setDeletingAlert] = useState<{ id: string; symbol: string } | null>(null);
-  const [tableData, setTableData] = useState(data.data);
+  const [tableData, setTableData] = useState<AlertDTO[]>([]);
   const [pagination, setPagination] = useState(data.pagination);
-  const [loaded, setLoaded] = useState(false);
 
   const handleRefresh = useCallback(async (): Promise<void> => {
     try {
@@ -199,9 +196,6 @@ const AlertsTable = ({ data }: AlertsTableProps) => {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         console.error('[AlertsTable] Failed to refresh alerts:', response.status, response.statusText, errorData);
-        // Clear stale client-side data (e.g., temp alerts from failed creations)
-        setTableData(data.data);
-        setPagination(data.pagination);
         return;
       }
       const result = await response.json();
@@ -212,52 +206,15 @@ const AlertsTable = ({ data }: AlertsTableProps) => {
     } catch (err) {
       console.error('[AlertsTable] Error refreshing alerts:', err);
     }
-  }, [data.data, data.pagination]);
-
-  useEffect(() => {
-    const listener = () => handleRefresh();
-    window.addEventListener('alerts:refresh', listener);
-    return () => window.removeEventListener('alerts:refresh', listener);
-  }, [handleRefresh]);
-
-  // Handle newly created alerts — add them to the table immediately
-  useEffect(() => {
-    const createdListener = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { symbol: string; triggerPrice: number; buyPrice: number; stopLoss: number } | undefined;
-      if (!detail) return;
-      const now = new Date().toISOString();
-      const newAlert: AlertDTO = {
-        id: `temp-${Date.now()}`,
-        symbol: detail.symbol.toUpperCase(),
-        triggerPrice: detail.triggerPrice,
-        buyPrice: detail.buyPrice,
-        stopLoss: detail.stopLoss,
-        status: 'PENDING',
-        instrumentToken: null,
-        triggeredAt: null,
-        triggerType: null,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setTableData((prev) => [newAlert, ...prev]);
-    };
-    window.addEventListener('alerts:created', createdListener);
-    return () => window.removeEventListener('alerts:created', createdListener);
   }, []);
 
-  // Load data from API on mount (client-side)
-  useEffect(() => {
-    if (loaded) return;
-    handleRefresh().finally(() => setLoaded(true));
-  }, [loaded, handleRefresh]);
+  // Expose refresh as imperative handle
+  useImperativeHandle(ref, () => ({ refresh: handleRefresh }));
 
-  // Fallback to server data if client API call fails
+  // Load data from API on mount
   useEffect(() => {
-    if (tableData.length === 0 && data.data.length > 0) {
-      setTableData(data.data);
-      setPagination(data.pagination);
-    }
-  }, [data.data, data.pagination, tableData.length]);
+    handleRefresh();
+  }, [handleRefresh]);
 
   const columns: ColumnDef<AlertDTO, any>[] = [
     {
@@ -388,6 +345,9 @@ const AlertsTable = ({ data }: AlertsTableProps) => {
       </AlertDialog>
     </div>
   );
-};
+});
+
+AlertsTable.displayName = 'AlertsTable';
 
 export default AlertsTable;
+export type { AlertsTableHandle, AlertsTableHandle as AlertsTableHandleType };

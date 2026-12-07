@@ -2,7 +2,7 @@ import { db } from '@/db/client';
 import { alerts, NewAlert } from '@/db/schema';
 import { AlertListFilters } from '@/schemas/alert';
 import { Alert } from '@/types/domain';
-import { and, asc, desc, eq, ilike, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
 import { requireSession } from '@/lib/auth-session';
 
 export const findAlertsForUser = async (userId: string, filters: AlertListFilters) => {
@@ -116,7 +116,7 @@ export const cancelPendingAlertsBySymbol = async (userId: string, symbols: strin
   await db
     .update(alerts)
     .set({ status: 'CANCELLED' as const })
-    .where(and(eq(alerts.userId, userId), (alerts.symbol as any).in(symbols), eq(alerts.status, 'PENDING')));
+    .where(and(eq(alerts.userId, userId), inArray(alerts.symbol, symbols), eq(alerts.status, 'PENDING')));
 };
 
 export const getAlertStats = async (userId: string) => {

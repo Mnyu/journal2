@@ -69,19 +69,27 @@ export const syncSubscriptions = async (): Promise<
 
     const { getSubscribedTokens, subscribeToTokens, unsubscribeFromTokens } = await import('@/lib/kite-ticker');
     const currentTokens = getSubscribedTokens();
+    const tokenToSymbol = new Map(pendingAlerts.map((a) => [a.instrumentToken, a.symbol]).filter((a): a is [number, string] => a[0] !== null));
 
     const oldTokens = currentTokens.filter((t) => !tokens.includes(t));
-    if (oldTokens.length > 0) await unsubscribeFromTokens(oldTokens);
+    const oldSymbols: string[] = [];
+    if (oldTokens.length > 0) {
+      // Unsubscribe old tokens from Kite WebSocket
+      await unsubscribeFromTokens(oldTokens);
+      // Cancel alerts whose tokens are no longer in the pending list
+      for (const t of oldTokens) {
+        const symbol = tokenToSymbol.get(t);
+        if (symbol) oldSymbols.push(symbol);
+      }
+      if (oldSymbols.length > 0) await alertService.cancelPendingAlertsBySymbol(session.user.id, oldSymbols);
+    }
 
     const newTokens = tokens.filter((t) => !currentTokens.includes(t));
     if (newTokens.length > 0) await subscribeToTokens(newTokens);
 
-    const currentSymbols = pendingAlerts.map((a) => a.symbol);
-    await alertService.cancelPendingAlertsBySymbol(session.user.id, currentSymbols);
-
     return actionSuccess({
       subscribed: pendingAlerts.map((a) => a.symbol),
-      unsubscribed: oldTokens.map(() => 'token'),
+      unsubscribed: oldSymbols,
     });
   } catch (error) {
     console.error(error);

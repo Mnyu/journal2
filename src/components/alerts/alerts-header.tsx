@@ -2,13 +2,14 @@
 
 import { Wifi, WifiOff, RefreshCw, Play, Zap } from 'lucide-react';
 import { useKiteStatus } from '@/hooks/use-kite-status';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import type { AlertsTableHandle } from './alerts-table';
 import ManualTriggerForm from './manual-trigger-form';
 import AlertForm from './alert-form';
 
-const AlertsHeader = () => {
+const AlertsHeader = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle | null> }) => {
   const { connected, subscribedCount, lastTickTime } = useKiteStatus();
   const [syncing, setSyncing] = useState(false);
 
@@ -22,12 +23,16 @@ const AlertsHeader = () => {
       if (!response.ok) throw new Error('Sync failed');
       const data = await response.json();
       toast.success(`Synced ${data.subscribed.length} alerts`);
+      // Refresh the table after sync
+      if (tableRef.current) {
+        tableRef.current.refresh();
+      }
     } catch {
       toast.error('Failed to sync subscriptions');
     } finally {
       setSyncing(false);
     }
-  }, []);
+  }, [tableRef]);
 
   const handleReconnect = useCallback(async () => {
     setSyncing(true);
@@ -58,7 +63,7 @@ const AlertsHeader = () => {
       {/* Controls row — all on one line on desktop, wraps to multiple rows on smaller screens */}
       <div className='flex flex-wrap items-center gap-2 justify-end'>
         {/* 1. Add Alert */}
-        <AlertForm />
+        <AlertForm tableRef={tableRef} />
 
         {/* 2. Connection Status */}
         <div className='flex items-center gap-1.5 text-sm'>

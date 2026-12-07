@@ -13,12 +13,21 @@ let subscribedTokens: Set<number> = new Set();
 let lastTickTime: Date | null = null;
 let webhookDeliveryFailures = 0;
 
+// Cached config — avoids DB reads on every reconnect attempt
+let cachedApiKey: string | null = null;
+let cachedAccessToken: string | null = null;
+let configFetched = false;
+
 // ==================== Event Handlers ====================
 
 const onTicks = async (ticks: { instrument_token: number; last_price: number }[]) => {
   lastTickTime = new Date();
 
   for (const tick of ticks) {
+    console.log(
+      `[KiteTicker] ${new Date().toISOString()} token=${tick.instrument_token} price=${tick.last_price}`,
+    );
+
     const pendingAlerts = await alertRepo.findPendingAlertsByToken(tick.instrument_token);
     for (const alert of pendingAlerts) {
       const triggerPrice = Number(alert.triggerPrice);
@@ -131,17 +140,23 @@ const onNoReconnect = () => {
 
 export const getTicker = async (): Promise<any> => {
   if (!tickerInstance) {
-    const { getAppConfigValue } = await import('@/services/app-config');
-    const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
-    const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
+    // Lazy-fetch config once, then cache in memory
+    if (!configFetched) {
+      const { getAppConfigValue } = await import('@/services/app-config');
+      cachedApiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
+      cachedAccessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
+      configFetched = true;
 
-    if (!apiKey || !accessToken) {
-      throw new Error('Kite API key or access token not configured');
+      // Clear cache on config change (credentials rotated)
+      if (!cachedApiKey || !cachedAccessToken) {
+        configFetched = false;
+        throw new Error('Kite API key or access token not configured');
+      }
     }
 
     tickerInstance = new (KiteTicker as any)({
-      api_key: apiKey,
-      access_token: accessToken,
+      api_key: cachedApiKey,
+      access_token: cachedAccessToken,
       reconnect: true,
       max_retry: 100,
       max_delay: 60,
@@ -154,9 +169,33 @@ export const getTicker = async (): Promise<any> => {
     tickerInstance.on('close', onClose);
     tickerInstance.on('reconnect', onReconnect);
     tickerInstance.on('noreconnect', onNoReconnect);
+
+    // Auto-connect on first creation
+    tickerInstance.connect();
   }
 
   if (!connected) {
+    // On reconnect, check if credentials changed in DB
+    if (configFetched) {
+      const { getAppConfigValue } = await import('@/services/app-config');
+      const newApiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
+      const newAccessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
+
+      if (newApiKey !== cachedApiKey || newAccessToken !== cachedAccessToken) {
+        // Credentials changed — invalidate cache and rebuild
+        cachedApiKey = newApiKey;
+        cachedAccessToken = newAccessToken;
+        configFetched = false;
+        if (!cachedApiKey || !cachedAccessToken) {
+          configFetched = true; // prevent retry loop
+          throw new Error('Kite API key or access token not configured');
+        }
+        // Force rebuild the ticker instance with new credentials
+        tickerInstance = null;
+        return getTicker(); // retry with fresh instance
+      }
+    }
+
     tickerInstance.connect();
   }
 
@@ -197,6 +236,10 @@ export const disconnect = () => {
     tickerInstance.disconnect();
     connected = false;
   }
+  // Clear cached config so reconnect picks up any credential changes
+  configFetched = false;
+  cachedApiKey = null;
+  cachedAccessToken = null;
 };
 
 export const isTickerConnected = () => connected;

@@ -27,9 +27,14 @@ export async function POST(request: NextRequest) {
       await kiteTicker.subscribeToTokens(newTokens);
     }
 
-    // Update DB: cancel triggered alerts no longer in pending list
-    const currentSymbols = pendingAlerts.map((a) => a.symbol);
-    await alertService.cancelPendingAlertsBySymbol(session.user.id, currentSymbols);
+    // Update DB: cancel alerts whose tokens are no longer in the pending list
+    const tokenToSymbol = new Map(pendingAlerts.map((a) => [a.instrumentToken, a.symbol]).filter((a): a is [number, string] => a[0] !== null));
+    const oldSymbols = oldTokens
+      .map((t) => tokenToSymbol.get(t))
+      .filter((s): s is string => s != null);
+    if (oldSymbols.length > 0) {
+      await alertService.cancelPendingAlertsBySymbol(session.user.id, oldSymbols);
+    }
 
     return NextResponse.json({
       subscribed: pendingAlerts.map((a) => a.symbol),

@@ -10,23 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { AlertsTableHandle } from './alerts-table';
 
-const AlertForm = () => {
+const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle | null> }) => {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-
-  // Create a promise-based refresh mechanism so the form can wait for the table to refresh
-  const refreshPromise = useCallback((): Promise<void> => {
-    return new Promise((resolve) => {
-      const handler = () => {
-        window.removeEventListener('alerts:refresh', handler);
-        resolve();
-      };
-      window.addEventListener('alerts:refresh', handler, { once: true });
-      // Also trigger the refresh
-      window.dispatchEvent(new CustomEvent('alerts:refresh'));
-    });
-  }, []);
 
   const form = useForm<CreateAlertInput>({
     resolver: zodResolver(createAlertSchema),
@@ -58,8 +46,10 @@ const AlertForm = () => {
         toast.success(`Alert created for ${data.symbol}`);
         form.reset();
 
-        // Wait for the table to refresh with the new data before closing the dialog
-        await refreshPromise();
+        // Refresh the table via the shared ref
+        if (tableRef.current) {
+          await tableRef.current.refresh();
+        }
         setOpen(false);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to create alert');
@@ -67,7 +57,7 @@ const AlertForm = () => {
         setCreating(false);
       }
     },
-    [form, refreshPromise],
+    [form, tableRef],
   );
 
   return (

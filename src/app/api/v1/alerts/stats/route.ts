@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const [stats, kiteConfig, kiteStatus] = await Promise.all([
       alertService.getAlertStats(session.user.id),
       alertService.getKiteConfig(),
-      Promise.resolve(kiteTicker.getKiteStatus()),
+      kiteTicker.getTicker().then(() => kiteTicker.getKiteStatus()),
     ]);
 
     return NextResponse.json({
