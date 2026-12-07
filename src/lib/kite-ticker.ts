@@ -2,6 +2,7 @@ import 'server-only';
 
 import { KiteTicker } from 'kiteconnect';
 import * as alertRepo from '@/repositories/alert';
+import { CONFIG_KEY_ACCESS_TOKEN, CONFIG_KEY_API_KEY, CONFIG_KEY_WEBHOOK_URL } from '@/constants/config-keys';
 
 // ==================== Singleton Kite Ticker ====================
 
@@ -35,7 +36,7 @@ const fireAlert = async (alert: { id: string; symbol: string; triggerPrice: stri
       triggerType: 'AUTOMATIC',
     });
 
-    const config = await alertRepo.getAppConfigByKey('alert.webhook_url');
+    const config = await alertRepo.getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
     const webhookUrl = config?.value;
     if (webhookUrl) {
       const response = await globalThis.fetch(webhookUrl, {
@@ -106,8 +107,8 @@ const onNoReconnect = () => {
 export const getTicker = async (): Promise<any> => {
   if (!tickerInstance) {
     const { getAppConfigValue } = await import('@/services/alert');
-    const apiKey = await getAppConfigValue('kite.api_key');
-    const accessToken = await getAppConfigValue('kite.access_token');
+    const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
+    const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
 
     if (!apiKey || !accessToken) {
       throw new Error('Kite API key or access token not configured');

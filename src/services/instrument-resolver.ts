@@ -1,4 +1,4 @@
-import 'server-only';
+import { CONFIG_KEY_ACCESS_TOKEN, CONFIG_KEY_API_KEY } from '@/constants/config-keys';
 
 // Cache instrument tokens to avoid repeated API calls
 const tokenCache = new Map<string, number>();
@@ -24,14 +24,14 @@ export const resolveSymbolsToTokens = async (symbols: string[]): Promise<number[
 
 const refreshInstrumentCache = async (currentTime: Date) => {
   const { getAppConfigValue } = await import('@/services/alert');
-  const apiKey = await getAppConfigValue('kite.api_key');
+  const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
 
   if (!apiKey) {
     console.warn('[InstrumentResolver] Kite API key not configured');
     return;
   }
 
-  const accessToken = await getAppConfigValue('kite.access_token');
+  const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
 
   try {
     const response = await fetch('https://api.kite.trade/instruments', {
@@ -63,7 +63,7 @@ const refreshInstrumentCache = async (currentTime: Date) => {
 
 const lookupMissingSymbols = async (symbols: string[]) => {
   const { getAppConfigValue } = await import('@/services/alert');
-  const accessToken = await getAppConfigValue('kite.access_token');
+  const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);
 
   if (!accessToken) {
     console.warn('[InstrumentResolver] Access token not configured');
