@@ -37,6 +37,7 @@ export type Alert = {
   stopLoss: number;
   status: string;
   triggeredAt: Date | null;
+  triggeredPrice: number | null;
   triggerType: string | null;
   createdAt: Date;
   updatedAt: Date;

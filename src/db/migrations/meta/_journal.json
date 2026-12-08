@@ -15,6 +15,13 @@
       "when": 1796399993209,
       "tag": "0001_furry_juggernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796734751252,
+      "tag": "0002_wonderful_xorn",
+      "breakpoints": true
     }
   ]
 }

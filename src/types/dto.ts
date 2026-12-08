@@ -138,6 +138,7 @@ export type AlertDTO = {
   stopLoss: number;
   status: string;
   triggeredAt: string | null;
+  triggeredPrice: number | null;
   triggerType: string | null;
   createdAt: string;
   updatedAt: string;

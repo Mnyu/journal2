@@ -24,40 +24,51 @@ const onTicks = async (ticks: { instrument_token: number; last_price: number }[]
   lastTickTime = new Date();
 
   for (const tick of ticks) {
-    console.log(
-      `[KiteTicker] ${new Date().toISOString()} token=${tick.instrument_token} price=${tick.last_price}`,
-    );
+    console.log(`[KiteTicker] ${new Date().toISOString()} token=${tick.instrument_token} price=${tick.last_price}`);
 
     const pendingAlerts = await alertRepo.findPendingAlertsByToken(tick.instrument_token);
     for (const alert of pendingAlerts) {
       const triggerPrice = Number(alert.triggerPrice);
       if (tick.last_price >= triggerPrice) {
-        await fireAlert(alert);
+        await fireAlert(alert, tick.last_price);
       }
     }
   }
 };
 
-const fireAlert = async (alert: { id: string; symbol: string; triggerPrice: string | number; buyPrice: string | number; stopLoss: string | number }): Promise<void> => {
+const fireAlert = async (
+  alert: {
+    id: string;
+    symbol: string;
+    triggerPrice: string | number;
+    buyPrice: string | number;
+    stopLoss: string | number;
+  },
+  actualPrice: number,
+): Promise<void> => {
   try {
     await alertRepo.updateAlert(alert.id, {
       status: 'TRIGGERED',
       triggeredAt: new Date(),
+      triggeredPrice: actualPrice.toString(),
       triggerType: 'AUTOMATIC',
     });
 
     const config = await appConfigRepo.getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
     const webhookUrl = config?.value;
+    const webhookBodyObj = {
+      symbol: alert.symbol,
+      triggerPrice: Number(alert.triggerPrice),
+      triggeredPrice: actualPrice,
+      buyPrice: Number(alert.buyPrice),
+      stopLoss: Number(alert.stopLoss),
+    };
+    console.log(`[KiteTicker] webhook body : ${JSON.stringify(webhookBodyObj)}`);
     if (webhookUrl) {
       const response = await globalThis.fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: alert.symbol,
-          triggerPrice: Number(alert.triggerPrice),
-          buyPrice: Number(alert.buyPrice),
-          stopLoss: Number(alert.stopLoss),
-        }),
+        body: JSON.stringify(webhookBodyObj),
       });
 
       if (!response.ok) {

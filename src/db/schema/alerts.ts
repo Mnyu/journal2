@@ -19,6 +19,7 @@ export const alerts = pgTable(
     stopLoss: numeric('stop_loss', { precision: 10, scale: 2, mode: 'number' }).notNull(),
     status: alertStatusEnum('status').default('PENDING').notNull(),
     triggeredAt: timestamp('triggered_at', { withTimezone: true }),
+    triggeredPrice: numeric('triggered_price', { precision: 10, scale: 2, mode: 'number' }),
     triggerType: alertTypeEnum('trigger_type').default('AUTOMATIC'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

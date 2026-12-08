@@ -17,6 +17,7 @@ export async function POST(request: NextRequest) {
       status: 'TRIGGERED' as const,
       triggerType: 'MANUAL' as const,
       triggeredAt: new Date(),
+      triggeredPrice: body.triggeredPrice?.toString() ?? null,
     };
 
     const { createAlerts } = await import('@/repositories/alert');

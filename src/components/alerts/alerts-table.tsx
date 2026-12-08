@@ -263,6 +263,28 @@ const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data }, r
       cell: ({ row }) => <AlertStatusBadge status={row.original.status} />,
     },
     {
+      accessorKey: 'triggeredPrice',
+      header: 'Triggered Price',
+      cell: ({ row }) =>
+        row.original.triggeredPrice != null ? (
+          <span className='text-[var(--green)]'>₹{Number(row.original.triggeredPrice).toFixed(2)}</span>
+        ) : (
+          <span className='text-xs text-muted-foreground'>—</span>
+        ),
+    },
+    {
+      accessorKey: 'triggeredAt',
+      header: 'Triggered At',
+      cell: ({ row }) =>
+        row.original.triggeredAt ? (
+          <span className='text-xs text-muted-foreground'>
+            {new Date(row.original.triggeredAt).toLocaleString('en-US')}
+          </span>
+        ) : (
+          <span className='text-xs text-muted-foreground'>—</span>
+        ),
+    },
+    {
       accessorKey: 'createdAt',
       header: 'Created',
       cell: ({ row }) => (

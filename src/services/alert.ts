@@ -22,19 +22,27 @@ export const buildAlertDTO = (alert: Alert): AlertDTO => ({
   stopLoss: Number(alert.stopLoss),
   status: alert.status,
   triggeredAt: alert.triggeredAt?.toISOString() ?? null,
+  triggeredPrice: alert.triggeredPrice != null ? Number(alert.triggeredPrice) : null,
   triggerType: alert.triggerType ?? null,
   createdAt: alert.createdAt.toISOString(),
   updatedAt: alert.updatedAt.toISOString(),
 });
 
-const buildAlertStatsDTO = (stats: { activeAlerts: number; triggeredToday: number; lastTriggered: string | null }): AlertStatsDTO => ({
+const buildAlertStatsDTO = (stats: {
+  activeAlerts: number;
+  triggeredToday: number;
+  lastTriggered: string | null;
+}): AlertStatsDTO => ({
   ...stats,
   webhookSuccess: true,
 });
 
 // ==================== Alert CRUD ====================
 
-export const getAlerts = async (userId: string, filters: AlertListFilters): Promise<{ data: AlertDTO[]; pagination: any }> => {
+export const getAlerts = async (
+  userId: string,
+  filters: AlertListFilters,
+): Promise<{ data: AlertDTO[]; pagination: any }> => {
   const parsed = alertListFiltersSchema.safeParse(filters);
   if (!parsed.success) {
     throw new ValidationError('Input validation failed', flattenError(parsed.error).fieldErrors);
@@ -156,10 +164,18 @@ export const cancelPendingAlertsBySymbol = async (userId: string, symbols: strin
 // ==================== Webhook Firing ====================
 
 export const fireWebhook = async (alert: Alert): Promise<void> => {
-  const { getAppConfigValue } = await import('@/services/app-config');
   const { CONFIG_KEY_WEBHOOK_URL } = await import('@/constants/config-keys');
   const { getAppConfigByKey } = await import('@/repositories/app-config');
   const config = await getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
+  const webhookBodyObj = {
+    symbol: alert.symbol,
+    triggeredAt: alert.triggeredAt,
+    triggerPrice: Number(alert.triggerPrice),
+    triggeredPrice: Number(alert.triggeredPrice),
+    buyPrice: Number(alert.buyPrice),
+    stopLoss: Number(alert.stopLoss),
+  };
+  console.log(`[AlertService] webhook body : ${webhookBodyObj}`);
   const webhookUrl = config?.value ?? null;
   if (!webhookUrl) {
     console.warn(`[AlertService] No webhook URL configured for alert ${alert.symbol}`);
@@ -170,12 +186,7 @@ export const fireWebhook = async (alert: Alert): Promise<void> => {
     const response = await globalThis.fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        symbol: alert.symbol,
-        triggerPrice: Number(alert.triggerPrice),
-        buyPrice: Number(alert.buyPrice),
-        stopLoss: Number(alert.stopLoss),
-      }),
+      body: JSON.stringify(webhookBodyObj),
     });
 
     if (!response.ok) {
@@ -202,7 +213,8 @@ export const saveKiteConfig = async (apiKey: string, apiSecret: string, accessTo
 
 export const getKiteConfig = async (): Promise<KiteConfigDTO> => {
   const { getKiteConfig: getKite } = await import('@/services/app-config');
-  const { CONFIG_KEY_API_KEY, CONFIG_KEY_API_SECRET, CONFIG_KEY_ACCESS_TOKEN } = await import('@/constants/config-keys');
+  const { CONFIG_KEY_API_KEY, CONFIG_KEY_API_SECRET, CONFIG_KEY_ACCESS_TOKEN } =
+    await import('@/constants/config-keys');
   const apiKey = await getAppConfigValue(CONFIG_KEY_API_KEY);
   const apiSecret = await getAppConfigValue(CONFIG_KEY_API_SECRET);
   const accessToken = await getAppConfigValue(CONFIG_KEY_ACCESS_TOKEN);

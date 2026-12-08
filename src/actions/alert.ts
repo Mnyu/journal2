@@ -118,6 +118,7 @@ export const manualTrigger = async (input: unknown): Promise<ActionResponse<Aler
       status: 'TRIGGERED' as const,
       triggerType: 'MANUAL' as const,
       triggeredAt: new Date(),
+      triggeredPrice: null,
     };
 
     const created = await createAlerts([newAlert]);
