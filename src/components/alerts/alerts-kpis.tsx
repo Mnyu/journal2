@@ -1,6 +1,6 @@
 'use client';
 
-import { useAlertStats } from '@/hooks/use-alert-stats';
+import { useAlertStats } from '@/hooks/use-alerts-refresh';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Activity, Clock, CheckCircle2 } from 'lucide-react';
 

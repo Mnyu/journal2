@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
+import { useState, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/table/data-table';
-import { AlertDTO } from '@/types/dto';
+import { useAlertsTableData } from '@/hooks/use-alerts-refresh';
+import type { AlertDTO } from '@/types/dto';
 import { Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -38,7 +39,7 @@ const AlertStatusBadge = ({ status }: { status: string }) => {
   return <span className={`${baseClasses} bg-yellow-500/10 text-yellow-600`}>● Pending</span>;
 };
 
-const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh, setTableData }: { alert: AlertDTO; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void>; setTableData: React.Dispatch<React.SetStateAction<AlertDTO[]>> }) => {
+const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh }: { alert: AlertDTO; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void> }) => {
   const [saving, setSaving] = useState(false);
   const form = useForm<UpdateAlertInput>({
     resolver: zodResolver(updateAlertSchema),
@@ -67,16 +68,9 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh, setTableData }
           throw new Error(error.error || 'Failed to update alert');
         }
 
-        const updated: AlertDTO = await response.json();
-
-        // Optimistically update the row
-        setTableData((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item)),
-        );
-
         toast.success(`Alert for ${data.symbol || alert.symbol} updated`);
 
-        // Full refresh to ensure consistency
+        // Full refresh to ensure consistency (data comes from shared context)
         await onRefresh();
         onCloseAfterRefresh();
       } catch (error) {
@@ -85,7 +79,7 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh, setTableData }
         setSaving(false);
       }
     },
-    [alert, onCloseAfterRefresh, onRefresh, setTableData],
+    [alert, onCloseAfterRefresh, onRefresh],
   );
 
   return (
@@ -139,7 +133,7 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh, setTableData }
   );
 };
 
-const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, setTableData }: { alertId: string; symbol: string; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void>; setTableData: React.Dispatch<React.SetStateAction<AlertDTO[]>> }) => {
+const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh }: { alertId: string; symbol: string; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void> }) => {
   const [deleting, setDeleting] = useState(false);
 
   const handleDelete = useCallback(async () => {
@@ -151,12 +145,9 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, se
         throw new Error(error.error);
       }
 
-      // Optimistically remove the row
-      setTableData((prev) => prev.filter((item) => item.id !== alertId));
-
       toast.success(`Alert for ${symbol} deleted`);
 
-      // Full refresh to ensure consistency
+      // Full refresh to ensure consistency (data comes from shared context)
       await onRefresh();
       onCloseAfterRefresh();
     } catch (error) {
@@ -164,7 +155,7 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, se
     } finally {
       setDeleting(false);
     }
-  }, [alertId, symbol, onCloseAfterRefresh, onRefresh, setTableData]);
+  }, [alertId, symbol, onCloseAfterRefresh, onRefresh]);
 
   return (
     <AlertDialogContent>
@@ -184,37 +175,14 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh, se
   );
 };
 
-const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data }, ref) => {
+const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data: initialData }, ref) => {
   const [editingAlert, setEditingAlert] = useState<AlertDTO | null>(null);
   const [deletingAlert, setDeletingAlert] = useState<{ id: string; symbol: string } | null>(null);
-  const [tableData, setTableData] = useState<AlertDTO[]>([]);
-  const [pagination, setPagination] = useState(data.pagination);
 
-  const handleRefresh = useCallback(async (): Promise<void> => {
-    try {
-      const response = await fetch('/api/v1/alerts', { credentials: 'include' });
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('[AlertsTable] Failed to refresh alerts:', response.status, response.statusText, errorData);
-        return;
-      }
-      const result = await response.json();
-      if (result?.data) {
-        setTableData(result.data);
-        setPagination(result.pagination);
-      }
-    } catch (err) {
-      console.error('[AlertsTable] Error refreshing alerts:', err);
-    }
-  }, []);
+  const { tableData, pagination, refresh } = useAlertsTableData(initialData);
 
   // Expose refresh as imperative handle
-  useImperativeHandle(ref, () => ({ refresh: handleRefresh }));
-
-  // Load data from API on mount
-  useEffect(() => {
-    handleRefresh();
-  }, [handleRefresh]);
+  useImperativeHandle(ref, () => ({ refresh }));
 
   const columns: ColumnDef<AlertDTO, any>[] = [
     {
@@ -345,8 +313,7 @@ const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data }, r
           <AlertEditDialog
             alert={editingAlert}
             onCloseAfterRefresh={() => setEditingAlert(null)}
-            onRefresh={handleRefresh}
-            setTableData={setTableData}
+            onRefresh={refresh}
           />
         )}
       </Dialog>
@@ -360,8 +327,7 @@ const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data }, r
             alertId={deletingAlert.id}
             symbol={deletingAlert.symbol}
             onCloseAfterRefresh={() => setDeletingAlert(null)}
-            onRefresh={handleRefresh}
-            setTableData={setTableData}
+            onRefresh={refresh}
           />
         )}
       </AlertDialog>

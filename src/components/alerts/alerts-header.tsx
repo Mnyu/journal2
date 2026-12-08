@@ -1,7 +1,7 @@
 'use client';
 
 import { Wifi, WifiOff, RefreshCw, Play, Zap } from 'lucide-react';
-import { useKiteStatus } from '@/hooks/use-kite-status';
+import { useAlertsRefresh } from '@/hooks/use-alerts-refresh';
 import { useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import ManualTriggerForm from './manual-trigger-form';
 import AlertForm from './alert-form';
 
 const AlertsHeader = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle | null> }) => {
-  const { connected, subscribedCount, lastTickTime } = useKiteStatus();
+  const { connected, subscribedCount, lastTickTime } = useAlertsRefresh();
   const [syncing, setSyncing] = useState(false);
 
   const handleSync = useCallback(async () => {
