@@ -54,6 +54,7 @@ jobs:
           NODE_ENV: production
         run: bun run build
   build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
     outputs:
