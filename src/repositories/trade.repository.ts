@@ -103,7 +103,27 @@ export const createTrades = async (newTrades: NewTrade[]): Promise<Trade[]> => {
     return [];
   }
   return db.transaction(async (tx) => {
-    const createdTrades = await tx.insert(trades).values(newTrades).onConflictDoNothing().returning();
+    // const createdTrades = await tx.insert(trades).values(newTrades).onConflictDoNothing().returning();
+    const createdTrades = await tx
+      .insert(trades)
+      .values(newTrades)
+      .onConflictDoUpdate({
+        target: [trades.userId, trades.orderId],
+        set: {
+          symbol: trades.symbol,
+          strategy: trades.strategy,
+          entry: trades.entry,
+          quantity: trades.quantity,
+          risk: trades.risk,
+          exit: trades.exit,
+          exitDate: trades.exitDate,
+          return: trades.return,
+          returnPercent: trades.returnPercent,
+          rMultiple: trades.rMultiple,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
     return createdTrades;
   });
 };
