@@ -14,7 +14,7 @@ export const monthlyStatForCurrentMonthSql = (userId: string) => sql`
     where
       user_id = ${userId}
       and exit_date is not null
-      and date_trunc('month', exit_date) >= date_trunc('month', current_date - interval '1 month')
+      and date_trunc('month', exit_date) = date_trunc('month', current_date)
     group by
       date_trunc('month', exit_date)
   )
@@ -47,7 +47,7 @@ export const monthlyDistributionForCurrentMonthSql = (userId: string) => sql`
     where
     user_id = ${userId}
     and exit_date is not null
-    and date_trunc('month', exit_date) >= date_trunc('month', current_date - interval '1 month')
+    and date_trunc('month', exit_date) = date_trunc('month', current_date)
     group by user_id, date_trunc('month', exit_date), round(return_percent, 0)
   )
   select
