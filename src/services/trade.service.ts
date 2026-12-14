@@ -171,9 +171,13 @@ const buildTradesFromCreateTradeDTOs = (userId: string, newTrades: CreateTradeDT
     };
     if (t.exit) {
       trade.exit = t.exit;
-    }
-    if (t.exitDate) {
-      trade.exitDate = t.exitDate;
+      if (t.exitDate) {
+        trade.exitDate = t.exitDate;
+      }
+      const pnl = (t.exit - t.entry) * t.quantity;
+      trade.return = Math.round(pnl * 100) / 100;
+      trade.returnPercent = Math.round((pnl / (t.entry * t.quantity)) * 100 * 100) / 100;
+      trade.rMultiple = Math.round((pnl / t.risk) * 100) / 100;
     }
     return trade;
   });
