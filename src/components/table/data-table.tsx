@@ -20,7 +20,7 @@ export const DataTable = <TData, TValue>({
   data,
   pagination = false,
   page = 1,
-  pageSize = 1,
+  pageSize = 10,
   totalPages = 1,
   totalRecords = 1,
 }: DataTableProps<TData, TValue>) => {

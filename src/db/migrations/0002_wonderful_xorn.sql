@@ -1,0 +1,1 @@
+ALTER TABLE "alerts" ADD COLUMN "triggered_price" numeric(10, 2);
