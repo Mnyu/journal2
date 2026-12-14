@@ -164,6 +164,7 @@ const buildTradesFromCreateTradeDTOs = (userId: string, newTrades: CreateTradeDT
       userId: userId,
       orderId: t.orderId,
       symbol: t.symbol,
+      strategy: t.strategy,
       entry: t.entry,
       quantity: t.quantity,
       risk: t.risk,
