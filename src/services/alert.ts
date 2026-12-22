@@ -168,12 +168,16 @@ export const fireWebhook = async (alert: Alert): Promise<void> => {
   const { getAppConfigByKey } = await import('@/repositories/app-config');
   const config = await getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
   const webhookBodyObj = {
-    symbol: alert.symbol,
-    triggeredAt: alert.triggeredAt,
-    triggerPrice: Number(alert.triggerPrice),
-    triggeredPrice: Number(alert.triggeredPrice),
-    buyPrice: Number(alert.buyPrice),
-    stopLoss: Number(alert.stopLoss),
+    ticker: alert.symbol,
+    action: 'BUY',
+    priceClose: Number(alert.triggeredPrice),
+    priceOpen: Number(alert.triggerPrice),
+    time: alert.triggeredAt,
+    volume: '',
+    interval: '1D',
+    sl: Number(alert.stopLoss),
+    tp: 0,
+    strategy: 'V1_Trend_Follower',
   };
   console.log(`[AlertService] webhook body : ${webhookBodyObj}`);
   const webhookUrl = config?.value ?? null;

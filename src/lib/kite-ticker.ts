@@ -47,9 +47,11 @@ const fireAlert = async (
   actualPrice: number,
 ): Promise<void> => {
   try {
+    const triggeredAt = new Date();
+
     await alertRepo.updateAlert(alert.id, {
       status: 'TRIGGERED',
-      triggeredAt: new Date(),
+      triggeredAt,
       triggeredPrice: actualPrice.toString(),
       triggerType: 'AUTOMATIC',
     });
@@ -57,11 +59,16 @@ const fireAlert = async (
     const config = await appConfigRepo.getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
     const webhookUrl = config?.value;
     const webhookBodyObj = {
-      symbol: alert.symbol,
-      triggerPrice: Number(alert.triggerPrice),
-      triggeredPrice: actualPrice,
-      buyPrice: Number(alert.buyPrice),
-      stopLoss: Number(alert.stopLoss),
+      ticker: alert.symbol,
+      action: 'BUY',
+      priceClose: actualPrice,
+      priceOpen: Number(alert.triggerPrice),
+      time: triggeredAt,
+      volume: '',
+      interval: '1D',
+      sl: Number(alert.stopLoss),
+      tp: 0,
+      strategy: 'V1_Trend_Follower',
     };
     console.log(`[KiteTicker] webhook body : ${JSON.stringify(webhookBodyObj)}`);
     if (webhookUrl) {
