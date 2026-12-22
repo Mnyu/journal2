@@ -18,8 +18,9 @@ export const buildAlertDTO = (alert: Alert): AlertDTO => ({
   symbol: alert.symbol,
   instrumentToken: alert.instrumentToken,
   triggerPrice: Number(alert.triggerPrice),
-  buyPrice: Number(alert.buyPrice),
+  // buyPrice: Number(alert.buyPrice),
   stopLoss: Number(alert.stopLoss),
+  targetPrice: Number(alert.targetPrice),
   status: alert.status,
   triggeredAt: alert.triggeredAt?.toISOString() ?? null,
   triggeredPrice: alert.triggeredPrice != null ? Number(alert.triggeredPrice) : null,
@@ -82,8 +83,9 @@ export const createAlert = async (userId: string, input: CreateAlertInput): Prom
     userId,
     symbol: input.symbol.toUpperCase(),
     triggerPrice: input.triggerPrice,
-    buyPrice: input.buyPrice,
+    // buyPrice: input.buyPrice,
     stopLoss: input.stopLoss,
+    targetPrice: input.targetPrice,
     status: 'PENDING',
     instrumentToken,
   };
@@ -114,8 +116,9 @@ export const updateAlert = async (id: string, input: UpdateAlertInput): Promise<
     updateData.symbol = normalized;
   }
   if (input.triggerPrice !== undefined) updateData.triggerPrice = input.triggerPrice;
-  if (input.buyPrice !== undefined) updateData.buyPrice = input.buyPrice;
+  // if (input.buyPrice !== undefined) updateData.buyPrice = input.buyPrice;
   if (input.stopLoss !== undefined) updateData.stopLoss = input.stopLoss;
+  if (input.targetPrice !== undefined) updateData.targetPrice = input.targetPrice;
 
   const updated = await alertRepo.updateAlert(id, updateData);
   if (!updated) {
@@ -176,7 +179,7 @@ export const fireWebhook = async (alert: Alert): Promise<void> => {
     volume: '',
     interval: '1D',
     sl: Number(alert.stopLoss),
-    tp: 0,
+    tp: Number(alert.targetPrice),
     strategy: 'V1_Trend_Follower',
   };
   console.log(`[AlertService] webhook body : ${webhookBodyObj}`);

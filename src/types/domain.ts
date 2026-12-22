@@ -33,8 +33,9 @@ export type Alert = {
   symbol: string;
   instrumentToken: number | null;
   triggerPrice: number;
-  buyPrice: number;
+  // buyPrice: number;
   stopLoss: number;
+  targetPrice: number;
   status: string;
   triggeredAt: Date | null;
   triggeredPrice: number | null;

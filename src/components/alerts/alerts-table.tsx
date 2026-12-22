@@ -7,7 +7,16 @@ import { useAlertsTableData } from '@/hooks/use-alerts-refresh';
 import type { AlertDTO } from '@/types/dto';
 import { Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Field, FieldLabel, FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -39,7 +48,15 @@ const AlertStatusBadge = ({ status }: { status: string }) => {
   return <span className={`${baseClasses} bg-yellow-500/10 text-yellow-600`}>● Pending</span>;
 };
 
-const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh }: { alert: AlertDTO; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void> }) => {
+const AlertEditDialog = ({
+  alert,
+  onCloseAfterRefresh,
+  onRefresh,
+}: {
+  alert: AlertDTO;
+  onCloseAfterRefresh: () => void;
+  onRefresh: () => Promise<void>;
+}) => {
   const [saving, setSaving] = useState(false);
   const form = useForm<UpdateAlertInput>({
     resolver: zodResolver(updateAlertSchema),
@@ -47,8 +64,9 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh }: { alert: Ale
     defaultValues: {
       symbol: alert.symbol,
       triggerPrice: alert.triggerPrice,
-      buyPrice: alert.buyPrice,
+      // buyPrice: alert.buyPrice,
       stopLoss: alert.stopLoss,
+      targetPrice: alert.targetPrice,
     },
   });
 
@@ -91,32 +109,44 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh }: { alert: Ale
         <Field>
           <FieldLabel>Symbol</FieldLabel>
           <Input {...form.register('symbol')} placeholder='e.g., RELIANCE' disabled={saving} />
-          {form.getFieldState('symbol').invalid && (
-            <FieldError errors={[form.getFieldState('symbol').error]} />
-          )}
+          {form.getFieldState('symbol').invalid && <FieldError errors={[form.getFieldState('symbol').error]} />}
         </Field>
 
         <Field>
           <FieldLabel>Trigger Price</FieldLabel>
-          <Input type='number' step='0.01' {...form.register('triggerPrice', { valueAsNumber: true })} disabled={saving} />
+          <Input
+            type='number'
+            step='0.01'
+            {...form.register('triggerPrice', { valueAsNumber: true })}
+            disabled={saving}
+          />
           {form.getFieldState('triggerPrice').invalid && (
             <FieldError errors={[form.getFieldState('triggerPrice').error]} />
           )}
         </Field>
 
-        <Field>
+        {/* <Field>
           <FieldLabel>Buy Price</FieldLabel>
           <Input type='number' step='0.01' {...form.register('buyPrice', { valueAsNumber: true })} disabled={saving} />
-          {form.getFieldState('buyPrice').invalid && (
-            <FieldError errors={[form.getFieldState('buyPrice').error]} />
-          )}
-        </Field>
+          {form.getFieldState('buyPrice').invalid && <FieldError errors={[form.getFieldState('buyPrice').error]} />}
+        </Field> */}
 
         <Field>
           <FieldLabel>Stop Loss</FieldLabel>
           <Input type='number' step='0.01' {...form.register('stopLoss', { valueAsNumber: true })} disabled={saving} />
-          {form.getFieldState('stopLoss').invalid && (
-            <FieldError errors={[form.getFieldState('stopLoss').error]} />
+          {form.getFieldState('stopLoss').invalid && <FieldError errors={[form.getFieldState('stopLoss').error]} />}
+        </Field>
+
+        <Field>
+          <FieldLabel>Target Price</FieldLabel>
+          <Input
+            type='number'
+            step='0.01'
+            {...form.register('targetPrice', { valueAsNumber: true })}
+            disabled={saving}
+          />
+          {form.getFieldState('targetPrice').invalid && (
+            <FieldError errors={[form.getFieldState('targetPrice').error]} />
           )}
         </Field>
 
@@ -133,7 +163,17 @@ const AlertEditDialog = ({ alert, onCloseAfterRefresh, onRefresh }: { alert: Ale
   );
 };
 
-const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh }: { alertId: string; symbol: string; onCloseAfterRefresh: () => void; onRefresh: () => Promise<void> }) => {
+const AlertDeleteDialog = ({
+  alertId,
+  symbol,
+  onCloseAfterRefresh,
+  onRefresh,
+}: {
+  alertId: string;
+  symbol: string;
+  onCloseAfterRefresh: () => void;
+  onRefresh: () => Promise<void>;
+}) => {
   const [deleting, setDeleting] = useState(false);
 
   const handleDelete = useCallback(async () => {
@@ -166,7 +206,9 @@ const AlertDeleteDialog = ({ alertId, symbol, onCloseAfterRefresh, onRefresh }: 
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel disabled={deleting} onClick={() => setDeleting(false)}>Cancel</AlertDialogCancel>
+        <AlertDialogCancel disabled={deleting} onClick={() => setDeleting(false)}>
+          Cancel
+        </AlertDialogCancel>
         <AlertDialogAction onClick={handleDelete} disabled={deleting}>
           {deleting ? <Loader2 className='size-3.5 animate-spin' /> : 'Delete'}
         </AlertDialogAction>
@@ -188,42 +230,37 @@ const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data: ini
     {
       accessorKey: 'symbol',
       header: 'Symbol',
-      cell: ({ row }) => (
-        <span className='font-medium'>{row.original.symbol}</span>
-      ),
+      cell: ({ row }) => <span className='font-medium'>{row.original.symbol}</span>,
     },
     {
       accessorKey: 'instrumentToken',
       header: 'Instrument Token',
       cell: ({ row }) =>
         row.original.instrumentToken ? (
-          <code className='text-xs bg-muted px-1.5 py-0.5 rounded'>
-            {row.original.instrumentToken}
-          </code>
+          <code className='text-xs bg-muted px-1.5 py-0.5 rounded'>{row.original.instrumentToken}</code>
         ) : (
           <span className='text-xs text-muted-foreground'>—</span>
         ),
     },
     {
       accessorKey: 'triggerPrice',
-      header: 'Trigger',
-      cell: ({ row }) => (
-        <span className='text-[var(--primary)]'>₹{Number(row.original.triggerPrice).toFixed(2)}</span>
-      ),
+      header: 'Trigger Price',
+      cell: ({ row }) => <span className='text-[var(--primary)]'>₹{Number(row.original.triggerPrice).toFixed(2)}</span>,
     },
-    {
-      accessorKey: 'buyPrice',
-      header: 'Buy',
-      cell: ({ row }) => (
-        <span className='text-[var(--green)]'>₹{Number(row.original.buyPrice).toFixed(2)}</span>
-      ),
-    },
+    // {
+    //   accessorKey: 'buyPrice',
+    //   header: 'Buy',
+    //   cell: ({ row }) => <span className='text-[var(--green)]'>₹{Number(row.original.buyPrice).toFixed(2)}</span>,
+    // },
     {
       accessorKey: 'stopLoss',
       header: 'Stop Loss',
-      cell: ({ row }) => (
-        <span className='text-[var(--red)]'>₹{Number(row.original.stopLoss).toFixed(2)}</span>
-      ),
+      cell: ({ row }) => <span className='text-[var(--red)]'>₹{Number(row.original.stopLoss).toFixed(2)}</span>,
+    },
+    {
+      accessorKey: 'targetPrice',
+      header: 'Target Price',
+      cell: ({ row }) => <span className='text-[var(--green)]'>₹{Number(row.original.targetPrice).toFixed(2)}</span>,
     },
     {
       accessorKey: 'status',
@@ -306,22 +343,24 @@ const AlertsTable = forwardRef<AlertsTableHandle, AlertsTableProps>(({ data: ini
       </div>
 
       {/* Edit Dialog */}
-      <Dialog open={editingAlert !== null} onOpenChange={(open) => {
-        if (!open) setEditingAlert(null);
-      }}>
+      <Dialog
+        open={editingAlert !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingAlert(null);
+        }}
+      >
         {editingAlert && (
-          <AlertEditDialog
-            alert={editingAlert}
-            onCloseAfterRefresh={() => setEditingAlert(null)}
-            onRefresh={refresh}
-          />
+          <AlertEditDialog alert={editingAlert} onCloseAfterRefresh={() => setEditingAlert(null)} onRefresh={refresh} />
         )}
       </Dialog>
 
       {/* Delete Dialog */}
-      <AlertDialog open={deletingAlert !== null} onOpenChange={(open) => {
-        if (!open) setDeletingAlert(null);
-      }}>
+      <AlertDialog
+        open={deletingAlert !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingAlert(null);
+        }}
+      >
         {deletingAlert && (
           <AlertDeleteDialog
             alertId={deletingAlert.id}

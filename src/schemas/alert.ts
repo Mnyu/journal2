@@ -3,15 +3,17 @@ import { z } from 'zod';
 export const createAlertSchema = z.object({
   symbol: z.string().trim().toUpperCase().min(2, 'Symbol must be at least 2 characters'),
   triggerPrice: z.number().positive('Trigger price must be positive'),
-  buyPrice: z.number().positive('Buy price must be positive'),
+  // buyPrice: z.number().positive('Buy price must be positive'),
   stopLoss: z.number().positive('Stop loss must be positive'),
+  targetPrice: z.number().positive('Target price must be positive'),
 });
 
 export const manualTriggerSchema = z.object({
   symbol: z.string().trim().toUpperCase().min(2, 'Symbol must be at least 2 characters'),
   triggerPrice: z.number().positive('Trigger price must be positive'),
-  buyPrice: z.number().positive('Buy price must be positive'),
+  // buyPrice: z.number().positive('Buy price must be positive'),
   stopLoss: z.number().positive('Stop loss must be positive'),
+  targetPrice: z.number().positive('Target price must be positive'),
 });
 
 export const alertListFiltersSchema = z.object({
@@ -26,8 +28,9 @@ export const alertListFiltersSchema = z.object({
 export const updateAlertSchema = z.object({
   symbol: z.string().trim().toUpperCase().min(2).optional(),
   triggerPrice: z.number().positive().optional(),
-  buyPrice: z.number().positive().optional(),
+  // buyPrice: z.number().positive().optional(),
   stopLoss: z.number().positive().optional(),
+  targetPrice: z.number().positive().optional(),
 });
 
 export const kiteConfigSchema = z.object({

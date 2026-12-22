@@ -22,8 +22,9 @@ const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle |
     defaultValues: {
       symbol: '',
       triggerPrice: undefined,
-      buyPrice: undefined,
+      // buyPrice: undefined,
       stopLoss: undefined,
+      targetPrice: undefined,
     },
   });
 
@@ -75,14 +76,8 @@ const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle |
         <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-4'>
           <Field>
             <FieldLabel>Symbol</FieldLabel>
-            <Input
-              {...form.register('symbol')}
-              placeholder='e.g., RELIANCE'
-              disabled={creating}
-            />
-            {form.getFieldState('symbol').invalid && (
-              <FieldError errors={[form.getFieldState('symbol').error]} />
-            )}
+            <Input {...form.register('symbol')} placeholder='e.g., RELIANCE' disabled={creating} />
+            {form.getFieldState('symbol').invalid && <FieldError errors={[form.getFieldState('symbol').error]} />}
           </Field>
 
           <Field>
@@ -99,7 +94,7 @@ const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle |
             )}
           </Field>
 
-          <Field>
+          {/* <Field>
             <FieldLabel>Buy Price</FieldLabel>
             <Input
               type='number'
@@ -111,7 +106,7 @@ const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle |
             {form.getFieldState('buyPrice').invalid && (
               <FieldError errors={[form.getFieldState('buyPrice').error]} />
             )}
-          </Field>
+          </Field> */}
 
           <Field>
             <FieldLabel>Stop Loss</FieldLabel>
@@ -122,18 +117,25 @@ const AlertForm = ({ tableRef }: { tableRef: React.RefObject<AlertsTableHandle |
               placeholder='e.g., 2430.00'
               disabled={creating}
             />
-            {form.getFieldState('stopLoss').invalid && (
-              <FieldError errors={[form.getFieldState('stopLoss').error]} />
+            {form.getFieldState('stopLoss').invalid && <FieldError errors={[form.getFieldState('stopLoss').error]} />}
+          </Field>
+
+          <Field>
+            <FieldLabel>Target Price</FieldLabel>
+            <Input
+              type='number'
+              step='0.01'
+              {...form.register('targetPrice', { valueAsNumber: true })}
+              placeholder='e.g., 2470.00'
+              disabled={creating}
+            />
+            {form.getFieldState('targetPrice').invalid && (
+              <FieldError errors={[form.getFieldState('targetPrice').error]} />
             )}
           </Field>
 
           <div className='flex justify-end gap-2'>
-            <Button
-              type='button'
-              variant='outline'
-              onClick={() => setOpen(false)}
-              disabled={creating}
-            >
+            <Button type='button' variant='outline' onClick={() => setOpen(false)} disabled={creating}>
               Cancel
             </Button>
             <Button type='submit' disabled={creating || !form.formState.isValid}>

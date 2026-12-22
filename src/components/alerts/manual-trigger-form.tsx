@@ -21,8 +21,9 @@ const ManualTriggerForm = () => {
     defaultValues: {
       symbol: '',
       triggerPrice: undefined,
-      buyPrice: undefined,
+      // buyPrice: undefined,
       stopLoss: undefined,
+      targetPrice: undefined,
     },
   });
 
@@ -48,7 +49,11 @@ const ManualTriggerForm = () => {
 
         // Dispatch event with the triggered alert data so the table can add it immediately
         const now = new Date().toISOString();
-        window.dispatchEvent(new CustomEvent('alerts:created', { detail: { ...data, status: 'TRIGGERED' as const, triggerType: 'MANUAL' as const } }));
+        window.dispatchEvent(
+          new CustomEvent('alerts:created', {
+            detail: { ...data, status: 'TRIGGERED' as const, triggerType: 'MANUAL' as const },
+          }),
+        );
         window.dispatchEvent(new CustomEvent('alerts:refresh'));
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Failed to trigger alert');
@@ -62,7 +67,10 @@ const ManualTriggerForm = () => {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant='default' className='gap-1.5 px-3 py-2 bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'>
+        <Button
+          variant='default'
+          className='gap-1.5 px-3 py-2 bg-primary text-primary-foreground hover:bg-primary/90 cursor-pointer'
+        >
           <Zap className='size-3' />
           Manual Trigger
         </Button>
@@ -74,14 +82,8 @@ const ManualTriggerForm = () => {
         <form onSubmit={form.handleSubmit(onSubmit)} className='space-y-4'>
           <Field>
             <FieldLabel>Symbol</FieldLabel>
-            <Input
-              {...form.register('symbol')}
-              placeholder='e.g., INFY'
-              disabled={triggering}
-            />
-            {form.getFieldState('symbol').invalid && (
-              <FieldError errors={[form.getFieldState('symbol').error]} />
-            )}
+            <Input {...form.register('symbol')} placeholder='e.g., INFY' disabled={triggering} />
+            {form.getFieldState('symbol').invalid && <FieldError errors={[form.getFieldState('symbol').error]} />}
           </Field>
 
           <Field>
@@ -98,7 +100,7 @@ const ManualTriggerForm = () => {
             )}
           </Field>
 
-          <Field>
+          {/* <Field>
             <FieldLabel>Buy Price</FieldLabel>
             <Input
               type='number'
@@ -107,10 +109,8 @@ const ManualTriggerForm = () => {
               placeholder='e.g., 1495.00'
               disabled={triggering}
             />
-            {form.getFieldState('buyPrice').invalid && (
-              <FieldError errors={[form.getFieldState('buyPrice').error]} />
-            )}
-          </Field>
+            {form.getFieldState('buyPrice').invalid && <FieldError errors={[form.getFieldState('buyPrice').error]} />}
+          </Field> */}
 
           <Field>
             <FieldLabel>Stop Loss</FieldLabel>
@@ -121,18 +121,25 @@ const ManualTriggerForm = () => {
               placeholder='e.g., 1480.00'
               disabled={triggering}
             />
-            {form.getFieldState('stopLoss').invalid && (
-              <FieldError errors={[form.getFieldState('stopLoss').error]} />
+            {form.getFieldState('stopLoss').invalid && <FieldError errors={[form.getFieldState('stopLoss').error]} />}
+          </Field>
+
+          <Field>
+            <FieldLabel>Target Price</FieldLabel>
+            <Input
+              type='number'
+              step='0.01'
+              {...form.register('targetPrice', { valueAsNumber: true })}
+              placeholder='e.g., 1520.00'
+              disabled={triggering}
+            />
+            {form.getFieldState('targetPrice').invalid && (
+              <FieldError errors={[form.getFieldState('targetPrice').error]} />
             )}
           </Field>
 
           <div className='flex justify-end gap-2'>
-            <Button
-              type='button'
-              variant='outline'
-              onClick={() => setOpen(false)}
-              disabled={triggering}
-            >
+            <Button type='button' variant='outline' onClick={() => setOpen(false)} disabled={triggering}>
               Cancel
             </Button>
             <Button type='submit' disabled={triggering || !form.formState.isValid} className='gap-1.5'>

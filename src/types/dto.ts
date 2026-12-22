@@ -134,8 +134,9 @@ export type AlertDTO = {
   symbol: string;
   instrumentToken: number | null;
   triggerPrice: number;
-  buyPrice: number;
+  // buyPrice: number;
   stopLoss: number;
+  targetPrice: number;
   status: string;
   triggeredAt: string | null;
   triggeredPrice: number | null;
@@ -147,15 +148,17 @@ export type AlertDTO = {
 export type CreateAlertDTO = {
   symbol: string;
   triggerPrice: number;
-  buyPrice: number;
+  // buyPrice: number;
   stopLoss: number;
+  targetPrice: number;
 };
 
 export type UpdateAlertDTO = {
   symbol?: string;
   triggerPrice?: number;
-  buyPrice?: number;
+  // buyPrice?: number;
   stopLoss?: number;
+  targetPrice?: number;
 };
 
 export type AlertStatsDTO = {

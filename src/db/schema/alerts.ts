@@ -1,4 +1,15 @@
-import { pgTable, timestamp, uuid, varchar, integer, numeric, pgEnum, text, index as pgIndex, unique as pgUnique } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  timestamp,
+  uuid,
+  varchar,
+  integer,
+  numeric,
+  pgEnum,
+  text,
+  index as pgIndex,
+  unique as pgUnique,
+} from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { user } from './auth-schema';
 
@@ -15,8 +26,9 @@ export const alerts = pgTable(
     symbol: varchar('symbol', { length: 20 }).notNull(),
     instrumentToken: integer('instrument_token'),
     triggerPrice: numeric('trigger_price', { precision: 10, scale: 2, mode: 'number' }).notNull(),
-    buyPrice: numeric('buy_price', { precision: 10, scale: 2, mode: 'number' }).notNull(),
+    // buyPrice: numeric('buy_price', { precision: 10, scale: 2, mode: 'number' }).notNull(),
     stopLoss: numeric('stop_loss', { precision: 10, scale: 2, mode: 'number' }).notNull(),
+    targetPrice: numeric('target_price', { precision: 10, scale: 2, mode: 'number' }).default(0).notNull(),
     status: alertStatusEnum('status').default('PENDING').notNull(),
     triggeredAt: timestamp('triggered_at', { withTimezone: true }),
     triggeredPrice: numeric('triggered_price', { precision: 10, scale: 2, mode: 'number' }),

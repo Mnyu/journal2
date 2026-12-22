@@ -41,8 +41,9 @@ const fireAlert = async (
     id: string;
     symbol: string;
     triggerPrice: string | number;
-    buyPrice: string | number;
+    // buyPrice: string | number;
     stopLoss: string | number;
+    targetPrice: string | number;
   },
   actualPrice: number,
 ): Promise<void> => {
@@ -67,7 +68,7 @@ const fireAlert = async (
       volume: '',
       interval: '1D',
       sl: Number(alert.stopLoss),
-      tp: 0,
+      tp: Number(alert.targetPrice),
       strategy: 'V1_Trend_Follower',
     };
     console.log(`[KiteTicker] webhook body : ${JSON.stringify(webhookBodyObj)}`);

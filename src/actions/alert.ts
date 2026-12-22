@@ -69,7 +69,9 @@ export const syncSubscriptions = async (): Promise<
 
     const { getSubscribedTokens, subscribeToTokens, unsubscribeFromTokens } = await import('@/lib/kite-ticker');
     const currentTokens = getSubscribedTokens();
-    const tokenToSymbol = new Map(pendingAlerts.map((a) => [a.instrumentToken, a.symbol]).filter((a): a is [number, string] => a[0] !== null));
+    const tokenToSymbol = new Map(
+      pendingAlerts.map((a) => [a.instrumentToken, a.symbol]).filter((a): a is [number, string] => a[0] !== null),
+    );
 
     const oldTokens = currentTokens.filter((t) => !tokens.includes(t));
     const oldSymbols: string[] = [];
@@ -113,8 +115,9 @@ export const manualTrigger = async (input: unknown): Promise<ActionResponse<Aler
       userId: session.user.id,
       symbol: parsed.data.symbol.toUpperCase(),
       triggerPrice: parsed.data.triggerPrice,
-      buyPrice: parsed.data.buyPrice,
+      // buyPrice: parsed.data.buyPrice,
       stopLoss: parsed.data.stopLoss,
+      targetPrice: parsed.data.targetPrice,
       status: 'TRIGGERED' as const,
       triggerType: 'MANUAL' as const,
       triggeredAt: new Date(),
