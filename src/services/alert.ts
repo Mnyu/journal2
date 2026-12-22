@@ -10,6 +10,7 @@ import 'server-only';
 // ==================== Repository Access ====================
 
 const alertRepo = await import('@/repositories/alert');
+const subscriptionManager = await import('@/lib/subscription-manager');
 
 // ==================== DTO Builders ====================
 
@@ -69,6 +70,13 @@ export const getActiveAlerts = async (userId: string): Promise<Alert[]> => {
   return alertRepo.findPendingAlerts(userId);
 };
 
+// Global variant — the Kite WebSocket connection is shared across the whole
+// app (single API key/access token), so subscription state must reflect every
+// user's pending alerts, not just one session's.
+export const getAllActiveAlerts = async (): Promise<Alert[]> => {
+  return alertRepo.findAllPendingAlerts();
+};
+
 export const createAlert = async (userId: string, input: CreateAlertInput): Promise<AlertDTO> => {
   const existing = await alertRepo.findAlertBySymbol(userId, input.symbol);
   if (existing) {
@@ -94,6 +102,8 @@ export const createAlert = async (userId: string, input: CreateAlertInput): Prom
   if (created.length === 0) {
     throw new InternalError('Failed to create alert');
   }
+  // Converge the WebSocket subscription to the new desired state.
+  await subscriptionManager.reconcile();
   return buildAlertDTO(created[0]);
 };
 
@@ -114,6 +124,14 @@ export const updateAlert = async (id: string, input: UpdateAlertInput): Promise<
       throw new ConflictError(`Alert for symbol ${normalized} already exists`);
     }
     updateData.symbol = normalized;
+    // The stored token tracks the old symbol, so re-resolve it whenever the
+    // symbol changes. If resolution fails we fall back to null (the alert then
+    // simply has no subscription until the token can be resolved), which is
+    // the same behavior as the create path.
+    if (normalized !== existing.symbol) {
+      const tokens = await resolveSymbolsToTokens([normalized]);
+      updateData.instrumentToken = tokens[0] ?? null;
+    }
   }
   if (input.triggerPrice !== undefined) updateData.triggerPrice = input.triggerPrice;
   // if (input.buyPrice !== undefined) updateData.buyPrice = input.buyPrice;
@@ -124,16 +142,16 @@ export const updateAlert = async (id: string, input: UpdateAlertInput): Promise<
   if (!updated) {
     throw new InternalError('Failed to update alert');
   }
+  // Converge the WebSocket subscription to the new desired state.
+  await subscriptionManager.reconcile();
   return buildAlertDTO(updated);
 };
 
 export const deleteAlert = async (userId: string, id: string): Promise<void> => {
-  const deleted = await alertRepo.deleteAlert(userId, id);
-  // If already deleted (e.g., cascade, or concurrent delete), that's fine —
-  // the desired end state (alert gone) is achieved.
-  if (!deleted) {
-    return;
-  }
+  await alertRepo.deleteAlert(userId, id);
+  // Converge the WebSocket subscription: the alert is gone, so its token is
+  // released unless another PENDING alert still references it.
+  await subscriptionManager.reconcile();
 };
 
 export const cancelAlert = async (id: string): Promise<AlertDTO> => {
@@ -145,6 +163,9 @@ export const cancelAlert = async (id: string): Promise<AlertDTO> => {
   if (!updated) {
     throw new InternalError('Failed to cancel alert');
   }
+  // The alert is no longer PENDING, so its token drops out of the desired set
+  // — unless another PENDING alert still references it.
+  await subscriptionManager.reconcile();
   return buildAlertDTO(updated);
 };
 
@@ -162,6 +183,8 @@ export const resolveSymbolsToTokens = async (symbols: string[]): Promise<number[
 
 export const cancelPendingAlertsBySymbol = async (userId: string, symbols: string[]): Promise<void> => {
   await alertRepo.cancelPendingAlertsBySymbol(userId, symbols);
+  // Batch cancellation changes the desired set, so converge the subscription.
+  await subscriptionManager.reconcile();
 };
 
 // ==================== Webhook Firing ====================

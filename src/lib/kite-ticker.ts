@@ -3,13 +3,14 @@ import 'server-only';
 import { KiteTicker } from 'kiteconnect';
 import * as alertRepo from '@/repositories/alert';
 import * as appConfigRepo from '@/repositories/app-config';
+import * as subscriptionManager from './subscription-manager';
 import { CONFIG_KEY_ACCESS_TOKEN, CONFIG_KEY_API_KEY, CONFIG_KEY_WEBHOOK_URL } from '@/constants/config-keys';
+import { Alert } from '@/types/domain';
 
 // ==================== Singleton Kite Ticker ====================
 
 let tickerInstance: any = null;
 let connected = false;
-let subscribedTokens: Set<number> = new Set();
 let lastTickTime: Date | null = null;
 let webhookDeliveryFailures = 0;
 
@@ -26,7 +27,8 @@ const onTicks = async (ticks: { instrument_token: number; last_price: number }[]
   for (const tick of ticks) {
     console.log(`[KiteTicker] ${new Date().toISOString()} token=${tick.instrument_token} price=${tick.last_price}`);
 
-    const pendingAlerts = await alertRepo.findPendingAlertsByToken(tick.instrument_token);
+    // O(1) in-memory lookup — no DB hit per tick
+    const pendingAlerts = subscriptionManager.getPendingAlertsForToken(tick.instrument_token);
     for (const alert of pendingAlerts) {
       const triggerPrice = Number(alert.triggerPrice);
       if (tick.last_price >= triggerPrice) {
@@ -36,26 +38,21 @@ const onTicks = async (ticks: { instrument_token: number; last_price: number }[]
   }
 };
 
-const fireAlert = async (
-  alert: {
-    id: string;
-    symbol: string;
-    triggerPrice: string | number;
-    // buyPrice: string | number;
-    stopLoss: string | number;
-    targetPrice: string | number;
-  },
-  actualPrice: number,
-): Promise<void> => {
+const fireAlert = async (alert: Alert, actualPrice: number): Promise<void> => {
   try {
     const triggeredAt = new Date();
 
-    await alertRepo.updateAlert(alert.id, {
-      status: 'TRIGGERED',
+    // Atomic compare-and-set: only transitions if the alert is still PENDING.
+    // A null result means another handler already fired it — skip the webhook.
+    const updated = await alertRepo.markAlertTriggered(alert.id, {
       triggeredAt,
-      triggeredPrice: actualPrice.toString(),
+      triggeredPrice: actualPrice,
       triggerType: 'AUTOMATIC',
     });
+    if (!updated) {
+      console.log(`[KiteTicker] Alert ${alert.symbol} already triggered — skipping webhook`);
+      return;
+    }
 
     const config = await appConfigRepo.getAppConfigByKey(CONFIG_KEY_WEBHOOK_URL);
     const webhookUrl = config?.value;
@@ -88,47 +85,53 @@ const fireAlert = async (
     } else {
       console.warn(`[KiteTicker] No webhook URL configured for alert ${alert.symbol}`);
     }
+
+    // The alert is no longer PENDING, so its token drops out of the desired
+    // set — unless another PENDING alert still references it.
+    await subscriptionManager.reconcile();
   } catch (error) {
     console.error(`[KiteTicker] Error firing alert for ${alert.symbol}:`, error);
   }
 };
 
-const subscribe = async () => {
+const onConnect = async () => {
   connected = true;
   console.log('[KiteTicker] WebSocket connected');
 
-  const { requireSession } = await import('@/lib/auth-session');
-  const session = await requireSession();
-  const pendingAlerts = await alertRepo.findPendingAlerts(session.user.id);
+  subscriptionManager.init(tickerInstance);
 
-  // Tokens persisted in DB at alert creation time
-  const dbTokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
+  // Resolve any alerts whose instrument token is missing (e.g. the instrument
+  // API was down when the alert was created) and persist the resolved tokens,
+  // so the manager's next reconcile picks them up.
+  await resolveMissingTokens();
 
-  // Resolve missing/failed tokens via API (old alerts or API down during creation)
-  const missingAlerts = pendingAlerts.filter((a) => a.instrumentToken === null);
-  let runtimeTokens: number[] = [];
-  if (missingAlerts.length > 0) {
-    const { resolveSymbolsToTokens } = await import('@/services/instrument-resolver');
-    runtimeTokens = await resolveSymbolsToTokens(missingAlerts.map((a) => a.symbol));
+  // Subscribe to every token referenced by a PENDING alert. The manager reads
+  // the desired state from the DB and applies the diff against what is
+  // currently subscribed.
+  await subscriptionManager.reconcile();
 
-    // Persist resolved tokens back to DB so next reconnect uses them
-    const { updateAlertInstrumentToken } = await import('@/repositories/alert');
-    for (let i = 0; i < missingAlerts.length; i++) {
-      const alert = missingAlerts[i];
-      const token = runtimeTokens[i];
-      if (token) {
-        await updateAlertInstrumentToken(session.user.id, alert.id, token);
-      }
+  // Start the self-healing timer (idempotent — safe on every reconnect).
+  subscriptionManager.onStart();
+};
+
+const resolveMissingTokens = async (): Promise<void> => {
+  const allPending = await alertRepo.findAllPendingAlerts();
+  const missing = allPending.filter((a) => a.instrumentToken === null);
+  if (missing.length === 0) return;
+
+  const { resolveSymbolsToTokens } = await import('@/services/instrument-resolver');
+  const { updateAlertInstrumentToken } = await import('@/repositories/alert');
+
+  // Resolve per-symbol so each token is persisted against the right alert.
+  // resolveSymbolsToTokens returns tokens positionally and silently drops
+  // unresolved symbols, which would misalign the array — so resolve one at
+  // a time and skip whatever fails.
+  for (const alert of missing) {
+    const tokens = await resolveSymbolsToTokens([alert.symbol]);
+    const token = tokens[0];
+    if (token) {
+      await updateAlertInstrumentToken(alert.userId, alert.id, token);
     }
-  }
-
-  const allTokens = [...dbTokens, ...runtimeTokens];
-  if (allTokens.length > 0) {
-    tickerInstance?.subscribe(allTokens);
-    tickerInstance?.setMode(tickerInstance.modeQuote, allTokens);
-    subscribedTokens = new Set(allTokens);
-  } else {
-    console.warn('[KiteTicker] No tokens to subscribe — instrument API may be unavailable');
   }
 };
 
@@ -182,7 +185,7 @@ export const getTicker = async (): Promise<any> => {
     });
 
     tickerInstance.on('ticks', onTicks);
-    tickerInstance.on('connect', subscribe);
+    tickerInstance.on('connect', onConnect);
     tickerInstance.on('disconnect', onDisconnect);
     tickerInstance.on('error', onError);
     tickerInstance.on('close', onClose);
@@ -221,30 +224,9 @@ export const getTicker = async (): Promise<any> => {
   return tickerInstance;
 };
 
-export const subscribeToTokens = async (tokens: number[]): Promise<void> => {
-  const ticker = await getTicker();
-  const newTokens = tokens.filter((t) => !subscribedTokens.has(t));
-  if (newTokens.length > 0) {
-    ticker.subscribe(newTokens);
-    ticker.setMode(ticker.modeQuote, newTokens);
-    for (const t of newTokens) subscribedTokens.add(t);
-  }
-};
-
-export const unsubscribeFromTokens = async (tokens: number[]): Promise<void> => {
-  if (tickerInstance) {
-    tickerInstance.unsubscribe(tokens);
-    for (const t of tokens) subscribedTokens.delete(t);
-  }
-};
-
-export const getSubscribedTokens = (): number[] => {
-  return Array.from(subscribedTokens);
-};
-
 export const getKiteStatus = () => ({
   connected,
-  subscribedCount: subscribedTokens.size,
+  ...subscriptionManager.getStatus(),
   maxSubscriptions: 20,
   lastTickTime: lastTickTime?.toISOString() ?? null,
   webhookDeliveryFailures,

@@ -62,36 +62,18 @@ export const syncSubscriptions = async (): Promise<
 > => {
   try {
     const { requireSession } = await import('@/lib/auth-session');
-    const session = await requireSession();
+    await requireSession();
 
-    const pendingAlerts = await alertService.getActiveAlerts(session.user.id);
-    const tokens = pendingAlerts.map((a) => a.instrumentToken).filter((t): t is number => t !== null);
-
-    const { getSubscribedTokens, subscribeToTokens, unsubscribeFromTokens } = await import('@/lib/kite-ticker');
-    const currentTokens = getSubscribedTokens();
-    const tokenToSymbol = new Map(
-      pendingAlerts.map((a) => [a.instrumentToken, a.symbol]).filter((a): a is [number, string] => a[0] !== null),
-    );
-
-    const oldTokens = currentTokens.filter((t) => !tokens.includes(t));
-    const oldSymbols: string[] = [];
-    if (oldTokens.length > 0) {
-      // Unsubscribe old tokens from Kite WebSocket
-      await unsubscribeFromTokens(oldTokens);
-      // Cancel alerts whose tokens are no longer in the pending list
-      for (const t of oldTokens) {
-        const symbol = tokenToSymbol.get(t);
-        if (symbol) oldSymbols.push(symbol);
-      }
-      if (oldSymbols.length > 0) await alertService.cancelPendingAlertsBySymbol(session.user.id, oldSymbols);
-    }
-
-    const newTokens = tokens.filter((t) => !currentTokens.includes(t));
-    if (newTokens.length > 0) await subscribeToTokens(newTokens);
+    // The subscription manager is the single entry point: it re-reads the
+    // desired state from the DB (global scope — the Kite API key / access token
+    // are global app config, so the shared WebSocket connection reflects every
+    // user's pending alerts) and converges the subscription set.
+    const subscriptionManager = await import('@/lib/subscription-manager');
+    await subscriptionManager.reconcile();
 
     return actionSuccess({
-      subscribed: pendingAlerts.map((a) => a.symbol),
-      unsubscribed: oldSymbols,
+      subscribed: subscriptionManager.getPendingAlerts().map((a) => a.symbol),
+      unsubscribed: [],
     });
   } catch (error) {
     console.error(error);
