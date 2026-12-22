@@ -1,7 +1,18 @@
 'use client';
 
 import { useState, useCallback, useEffect, createContext, useContext } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { AlertDTO } from '@/types/dto';
+
+// ==================== URL pagination helpers ====================
+
+// The URL is the source of truth for which page is displayed: pagination
+// buttons push `?page=N`, and every fetch (initial load, page change,
+// background polling) must respect it.
+const getPaginationFromUrl = (searchParams: URLSearchParams) => ({
+  page: Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1),
+  pageSize: Math.min(1000, Math.max(1, parseInt(searchParams.get('pageSize') ?? '10', 10) || 10)),
+});
 
 // ==================== Shared state (consumed by all three components) ====================
 
@@ -34,6 +45,9 @@ interface AlertsRefreshContextValue {
 const AlertsRefreshContext = createContext<AlertsRefreshContextValue | null>(null);
 
 function useAlertsRefreshInternal(): AlertsRefreshContextValue {
+  const searchParams = useSearchParams();
+  const { page, pageSize } = getPaginationFromUrl(searchParams);
+
   // --- KPI state ---
   const [activeAlerts, setActiveAlerts] = useState(0);
   const [triggeredToday, setTriggeredToday] = useState(0);
@@ -49,10 +63,10 @@ function useAlertsRefreshInternal(): AlertsRefreshContextValue {
   });
 
   // --- Table state ---
+  // The URL supplies the current page/pageSize; the API response only
+  // supplies the totals (which don't depend on the page).
   const [tableData, setTableData] = useState<AlertDTO[]>([]);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: 10,
+  const [totals, setTotals] = useState({
     totalPages: 0,
     totalRecords: 0,
     hasNextPage: false,
@@ -87,45 +101,42 @@ function useAlertsRefreshInternal(): AlertsRefreshContextValue {
     }
   }, []);
 
-  // --- Fetch table data ---
-  const fetchTable = useCallback(
-    async (page?: number, pageSize?: number): Promise<void> => {
-      const p = page ?? pagination.page;
-      const ps = pageSize ?? pagination.pageSize;
-      try {
-        const url = `/api/v1/alerts?page=${p}&pageSize=${ps}`;
-        const response = await fetch(url, { credentials: 'include' });
-        if (!response.ok) return;
-        const result = await response.json();
-        if (result?.data) {
-          setTableData(result.data);
-          setPagination(result.pagination);
-        }
-      } catch {
-        // Ignore — will retry on next interval
-      } finally {
-        setTableLoading(false);
+  // --- Fetch table data for the page the URL is currently pointing at ---
+  const fetchTable = useCallback(async (): Promise<void> => {
+    try {
+      const url = `/api/v1/alerts?page=${page}&pageSize=${pageSize}`;
+      const response = await fetch(url, { credentials: 'include' });
+      if (!response.ok) return;
+      const result = await response.json();
+      if (result?.data) {
+        setTableData(result.data);
+        setTotals({
+          totalPages: result.pagination.totalPages,
+          totalRecords: result.pagination.totalRecords,
+          hasNextPage: result.pagination.hasNextPage,
+          hasPreviousPage: result.pagination.hasPreviousPage,
+        });
       }
-    },
-    [pagination.page, pagination.pageSize],
-  );
+    } catch {
+      // Ignore — will retry on next interval
+    } finally {
+      setTableLoading(false);
+    }
+  }, [page, pageSize]);
 
   // --- Coordinated refresh: stats + table ---
   // NOTE: We deliberately do NOT set loading flags here.
   // The old data stays visible during background refreshes — that's the UX.
   // Loading indicators only appear on initial mount.
-  const refreshAll = useCallback(
-    async (page?: number, pageSize?: number): Promise<void> => {
-      await Promise.all([fetchStats(), fetchTable(page, pageSize)]);
-    },
-    [fetchStats, fetchTable],
-  );
+  const refreshAll = useCallback(async (): Promise<void> => {
+    await Promise.all([fetchStats(), fetchTable()]);
+  }, [fetchStats, fetchTable]);
 
-  // --- Initial load on mount ---
+  // --- Load on mount, and whenever the URL pagination changes (e.g. a page button is clicked) ---
   useEffect(() => {
     refreshAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- page/pageSize come from the URL
+  }, [page, pageSize]);
 
   // --- 5-second refresh interval for everything ---
   useEffect(() => {
@@ -133,7 +144,7 @@ function useAlertsRefreshInternal(): AlertsRefreshContextValue {
       refreshAll();
     }, 5000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshAll identity tracks the URL page
   }, [refreshAll]);
 
   return {
@@ -143,7 +154,7 @@ function useAlertsRefreshInternal(): AlertsRefreshContextValue {
     kpiLoading,
     kite,
     tableData,
-    pagination,
+    pagination: { page, pageSize, ...totals },
     tableLoading,
     refreshAll,
   };
@@ -253,31 +264,45 @@ export const useAlertsTableData = (
   refresh: () => Promise<void>;
 } => {
   const ctx = useContext(AlertsRefreshContext);
+  const searchParams = useSearchParams();
+  const { page, pageSize } = getPaginationFromUrl(searchParams);
 
   if (!ctx) {
-    // Fallback: standalone polling (old behavior)
+    // Fallback: standalone polling, driven by the URL pagination
     const [data, setData] = useState<AlertDTO[]>(initialData.data);
-    const [pag, setPag] = useState(initialData.pagination);
+    const [totals, setTotals] = useState({
+      totalPages: initialData.pagination?.totalPages ?? 0,
+      totalRecords: initialData.pagination?.totalRecords ?? 0,
+      hasNextPage: initialData.pagination?.hasNextPage ?? false,
+      hasPreviousPage: initialData.pagination?.hasPreviousPage ?? false,
+    });
 
-    const handleRefresh = useCallback(async (): Promise<void> => {
+    const fetchPage = useCallback(async (): Promise<void> => {
       try {
-        const response = await fetch('/api/v1/alerts', { credentials: 'include' });
+        const url = `/api/v1/alerts?page=${page}&pageSize=${pageSize}`;
+        const response = await fetch(url, { credentials: 'include' });
         if (!response.ok) return;
         const result = await response.json();
         if (result?.data) {
           setData(result.data);
-          setPag(result.pagination);
+          setTotals({
+            totalPages: result.pagination.totalPages,
+            totalRecords: result.pagination.totalRecords,
+            hasNextPage: result.pagination.hasNextPage,
+            hasPreviousPage: result.pagination.hasPreviousPage,
+          });
         }
       } catch {
         // ignore
       }
-    }, []);
+    }, [page, pageSize]);
 
     useEffect(() => {
-      handleRefresh();
-    }, [handleRefresh]);
+      fetchPage();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on URL pagination changes
+    }, [page, pageSize]);
 
-    return { tableData: data, pagination: pag, tableLoading: false, refresh: handleRefresh };
+    return { tableData: data, pagination: { page, pageSize, ...totals }, tableLoading: false, refresh: fetchPage };
   }
 
   return {
